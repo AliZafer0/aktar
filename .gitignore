@@ -6,3 +6,6 @@ node_modules/
 .DS_Store
 .idea/
 .vscode/
+/composer.lock
+/.phpunit.cache/
+.phpunit.result.cache

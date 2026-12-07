@@ -1,0 +1,41 @@
+{
+    "name": "alizafer0/aktar",
+    "description": "Güvenli dosya yükleme ve içe aktarma hattı: karantina, imza denetimi, temizleme ve kayıt.",
+    "type": "library",
+    "license": "MIT",
+    "keywords": ["upload", "file-upload", "security", "quarantine", "sanitize", "clamav"],
+    "homepage": "https://github.com/AliZafer0/aktar",
+    "authors": [
+        {
+            "name": "Ali Zafer",
+            "homepage": "https://github.com/AliZafer0"
+        }
+    ],
+    "require": {
+        "php": ">=8.2",
+        "ext-fileinfo": "*"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^11.5"
+    },
+    "suggest": {
+        "ext-gd": "Görsellerin yeniden kodlanması ve meta verinin atılması için"
+    },
+    "autoload": {
+        "psr-4": {
+            "Aktar\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Aktar\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit",
+        "lint": "find src tests -name '*.php' -print0 | xargs -0 -n1 php -l"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}

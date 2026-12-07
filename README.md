@@ -17,7 +17,7 @@ Her dosya içeri girmeden önce karantinada denetlenir ve temizlenir.
 
 Hemen her web uygulaması bir noktada kullanıcıdan dosya alır ve her seferinde aynı akış yeniden yazılır: yükle, doğrula, tara, temizle, içeri al. Aktar bu akışı tek, bağımsız ve güvenli bir pakette topluyor.
 
-> **Durum:** Aktar geliştirme aşamasında; bu depo şimdilik tasarımı ve yol haritasını içerir. Kod geldikçe bu belge güncellenecek.
+> **Durum:** Aktar geliştirme aşamasında. Depoda bugün kitaplığın iskeleti (Composer paketi, PHPUnit, sürekli tümleştirme) ve tasarım var; hat adım adım ekleniyor. Değişiklikler [CHANGELOG](CHANGELOG.md)'da.
 
 🐙 [@AliZafer0](https://github.com/AliZafer0) · 🧶 [Tezgâh](https://github.com/AliZafer0/tezgah)
 
@@ -61,15 +61,28 @@ aktar/
 └─ tests/           PHPUnit
 ```
 
+Geliştirme için PHP 8.2+ (`fileinfo`; görseller için `gd`) ve Composer gerekir:
+
+```bash
+git clone https://github.com/AliZafer0/aktar.git
+cd aktar
+composer install
+composer test      # PHPUnit
+composer lint      # php -l
+```
+
+Testler her gönderimde GitHub Actions'ta PHP 8.2, 8.3 ve 8.4 ile çalışır.
+
 Yol haritası:
 
+- [x] Depo iskeleti: Composer paketi, PSR-4, PHPUnit, GitHub Actions
 - [ ] Karantina, uzantı ve imza denetimi, boyut sınırı
 - [ ] Sürükle-bırak arayüz ve ilerleme
 - [ ] Görsel temizleme (meta veri atma, yeniden kodlama)
 - [ ] ClamAV entegrasyonu
 - [ ] HTML ve PDF denetimi
 - [ ] Composer paketi, belgeler ve örnek uygulama
-- [ ] Sürekli tümleştirme ve sürüm 0.1.0
+- [ ] Sürüm 0.1.0
 
 ## Emek
 
