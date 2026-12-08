@@ -17,7 +17,7 @@ Her dosya içeri girmeden önce karantinada denetlenir ve temizlenir.
 
 Hemen her web uygulaması bir noktada kullanıcıdan dosya alır ve her seferinde aynı akış yeniden yazılır: yükle, doğrula, tara, temizle, içeri al. Aktar bu akışı tek, bağımsız ve güvenli bir pakette topluyor.
 
-> **Durum:** Aktar geliştirme aşamasında. Depoda bugün kitaplığın iskeleti (Composer paketi, PHPUnit, sürekli tümleştirme) ve tasarım var; hat adım adım ekleniyor. Değişiklikler [CHANGELOG](CHANGELOG.md)'da.
+> **Durum:** Aktar geliştirme aşamasında. Depoda bugün kitaplığın iskeleti (Composer paketi, PHPUnit, sürekli tümleştirme), yapılandırma nesnesi ve tasarım var; hat adım adım ekleniyor. Değişiklikler [CHANGELOG](CHANGELOG.md)'da.
 
 🐙 [@AliZafer0](https://github.com/AliZafer0) · 🧶 [Tezgâh](https://github.com/AliZafer0/tezgah)
 
@@ -42,6 +42,32 @@ sürükle-bırak arayüz → yükleme → karantina → denetim → temizleme �
 - **İmza denetimi:** Dosya türü uzantıya değil içeriğe göre belirlenir (`finfo`). Uzantısıyla çelişen dosya reddedilir; örneğin `.jpg` adlı bir PHP betiği içeri giremez.
 - **Antivirüs:** ClamAV, `clamd` soketi üzerinden çağrılır. Kurulu değilse bu adım atlanır ve kayda yazılır.
 - **Görseller:** Yeniden kodlanır. Böylece dosyanın içine gizlenmiş fazladan veri (hem görsel hem betik gibi davranan dosyalar, gömülü kod) atılmış olur.
+- **Yapılandırma:** Bütün ayarlar değişmez bir `Aktar\Config` nesnesinde toplanır. Nesne kurulurken her alan denetlenir; hatalı bir ayar sessizce düzeltilmez, `ConfigurationException` atılır. Böylece kurulum hatası ilk yüklemede değil, uygulama açılırken görünür.
+
+  ```php
+  use Aktar\Config;
+
+  $config = Config::fromArray([
+      'quarantine_dir'     => '/var/lib/uygulama/karantina',  // zorunlu, mutlak yol
+      'destination_dir'    => '/var/lib/uygulama/dosyalar',   // zorunlu, mutlak yol
+      'document_root'      => $_SERVER['DOCUMENT_ROOT'],      // verilirse karantina bunun dışında olmalı
+      'max_file_size'      => '10M',                          // tek dosya (varsayılan 10M)
+      'max_total_size'     => '50M',                          // bir istekteki toplam (varsayılan: dosya × adet)
+      'max_files'          => 5,                              // bir istekteki dosya sayısı (varsayılan 10)
+      'allowed_extensions' => ['jpg', 'png', 'pdf'],
+      'file_mode'          => 0640,                           // çalıştırma biti olamaz
+      'dir_mode'           => 0750,
+  ]);
+
+  $config->effectiveMaxFileSize();  // ayar ile php.ini sınırlarının (upload_max_filesize, post_max_size) en küçüğü
+  $config->warnings();              // PHP sınırı küçük, dizin yok ya da yazılamıyor gibi uyarılar
+  ```
+
+  Hiçbir ayarla gevşetilemeyen kurallar:
+  - Karantina web kökünün ve hedef dizinin dışında olmalıdır. Yollar `realpath` ile çözüldüğü için `..` ya da sembolik bağlantıyla bu kural atlatılamaz.
+  - Sunucuda çalışabilen uzantılara (`php`, `phtml`, `phar`, `cgi`, `asp`, `jsp`, …), sunucu ayar dosyalarına (`htaccess`, `ini`) ve Windows çalıştırılabilirlerine izin verilemez. Çift uzantı (`php.jpg`) da yazılamaz.
+  - Dosya izinlerinde çalıştırma biti, dosya ve dizinlerde herkese yazma izni olamaz.
+  - Bilinmeyen bir ayar anahtarı (yazım hatası) reddedilir. Hata mesajı en yakın doğru adı önerir.
 - **Sunucu ayarları:** Yükleme dizininde PHP'nin çalışmaması için Apache ve Nginx örnek yapılandırmaları birlikte gelecek.
 
 ## Yapı
@@ -52,6 +78,8 @@ Planlanan dosya yapısı:
 aktar/
 ├─ frontend/        sürükle-bırak bileşeni (HTML, CSS, JS modülleri)
 ├─ src/             PHP 8.2+ kitaplığı
+│  ├─ Config.php    ayarlar ve değiştirilemez güvenlik kuralları
+│  ├─ Support/      bayt büyüklükleri, yol çözümleme
 │  ├─ Upload/       yükleme ve karantina
 │  ├─ Inspect/      uzantı, imza, boyut, antivirüs denetimleri
 │  ├─ Sanitize/     tür başına temizleyiciler
@@ -76,6 +104,7 @@ Testler her gönderimde GitHub Actions'ta PHP 8.2, 8.3 ve 8.4 ile çalışır.
 Yol haritası:
 
 - [x] Depo iskeleti: Composer paketi, PSR-4, PHPUnit, GitHub Actions
+- [x] Yapılandırma nesnesi: dizinler, sınırlar, uzantılar, izinler
 - [ ] Karantina, uzantı ve imza denetimi, boyut sınırı
 - [ ] Sürükle-bırak arayüz ve ilerleme
 - [ ] Görsel temizleme (meta veri atma, yeniden kodlama)
