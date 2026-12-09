@@ -16,11 +16,8 @@ Bu dosya [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) düzenini, 
 - Her yazmadan önce karantina dizini yeniden denetlenir: sembolik bağlantıyla değiştirilmiş, web kökünün içine düşmüş ya da herkese yazılabilir dizine yazılmaz.
 - `Aktar\Support\ClientName`: istemci adından yol parçalarını, denetim ve yön değiştirme karakterlerini, geçersiz UTF-8'i atar.
 - `QuarantineException` (hata türleri sabitlerle: güvensiz dizin, yüklenmemiş dosya, sınır, okuma, yazma, geçersiz kimlik).
+- PHPUnit 11 testleri ve GitHub Actions: PHP 8.2, 8.3 ve 8.4 ile doğrulama, sözdizimi denetimi ve testler.
 
 ### Güvenlik
 
 - PHP'nin `fopen(..., 'x')` çağrısı sarkan bir sembolik bağlantıyı izleyip gösterdiği yere dosya açabiliyor (O_EXCL'e rağmen). Karantina buna güvenmez: açmadan önce yolda hiçbir girdi olmadığına bakar, açtıktan sonra tanıtıcının inode'unu yoldaki normal dosyayla karşılaştırır. Testi: `QuarantineTest::testSembolikBaglantiyaYazmaz`.
-
-### Eklendi (altyapı)
-
-- PHPUnit 11 testleri ve GitHub Actions: PHP 8.2, 8.3 ve 8.4 ile doğrulama, sözdizimi denetimi ve testler.
