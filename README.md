@@ -68,6 +68,22 @@ sürükle-bırak arayüz → yükleme → karantina → denetim → temizleme �
   - Sunucuda çalışabilen uzantılara (`php`, `phtml`, `phar`, `cgi`, `asp`, `jsp`, …), sunucu ayar dosyalarına (`htaccess`, `ini`) ve Windows çalıştırılabilirlerine izin verilemez. Çift uzantı (`php.jpg`) da yazılamaz.
   - Dosya izinlerinde çalıştırma biti, dosya ve dizinlerde herkese yazma izni olamaz.
   - Bilinmeyen bir ayar anahtarı (yazım hatası) reddedilir. Hata mesajı en yakın doğru adı önerir.
+- **Karantina:** `Aktar\Upload\Quarantine` dosyayı denetimden önce karantinaya yazar.
+
+  ```php
+  $karantina = new Quarantine($config);
+  $dosya = $karantina->storeUpload($_FILES['belge']['tmp_name'], $_FILES['belge']['name']);
+  $dosya->id;          // "3f9c…" 32 karakter; diskteki ad, uzantısız
+  $dosya->sha256;      // içerik özeti
+  $dosya->clientName;  // temizlenmiş istemci adı, yalnız gösterim için
+  ```
+
+  - Diskteki ad 128 bitlik rastgele bir kimliktir, uzantısı yoktur. İstemcinin verdiği ad yola hiç girmez; `../`, çift uzantı ya da `.htaccess` gibi adlar bir şey değiştiremez. Dosyalar kimliğin ilk iki karakteriyle alt dizinlere dağılır.
+  - Dosya `file_mode` ile (varsayılan `0640`) oluşturulur. İzin içerik yazılmadan önce verilir, yazdıktan sonra yeniden denetlenir. umask `0` olsa bile çalıştırma biti kalmaz.
+  - Her yazmadan önce dizin yeniden çözülür. Karantina sonradan bir sembolik bağlantıyla değiştirilmişse, web kökünün içine düşmüşse ya da herkese yazılabiliyorsa yazılmaz.
+  - Yolda bir dosya ya da bağlantı varsa üzerine yazılmaz. PHP'nin `x` (O_EXCL) kipi sarkan bir sembolik bağlantıyı izleyip gösterdiği yere dosya açabiliyor. Bu yüzden açmadan önce yol, açtıktan sonra da açılan dosyanın inode'u denetlenir.
+  - Kopyalarken `max_file_size` sayılır. Sınır aşılırsa, okuma ya da yazma bozulursa yarım dosya silinir. `storeUpload` yalnız bu istekte gerçekten yüklenmiş dosyayı (`is_uploaded_file`) kabul eder. `storeLocal` ve `storeStream` komut satırından içe aktarma ve parça parça yükleme içindir.
+  - İstemci adı ayrıca temizlenir (`Support\ClientName`): yol parçaları, denetim karakterleri, yön değiştiren Unicode karakterleri (`fatura‮gpj.exe` hilesi) ve geçersiz UTF-8 atılır, 255 baytla sınırlanır.
 - **Sunucu ayarları:** Yükleme dizininde PHP'nin çalışmaması için Apache ve Nginx örnek yapılandırmaları birlikte gelecek.
 
 ## Yapı
@@ -80,7 +96,7 @@ aktar/
 ├─ src/             PHP 8.2+ kitaplığı
 │  ├─ Config.php    ayarlar ve değiştirilemez güvenlik kuralları
 │  ├─ Support/      bayt büyüklükleri, yol çözümleme
-│  ├─ Upload/       yükleme ve karantina
+│  ├─ Upload/       karantina (Quarantine, QuarantinedFile)
 │  ├─ Inspect/      uzantı, imza, boyut, antivirüs denetimleri
 │  ├─ Sanitize/     tür başına temizleyiciler
 │  └─ Import/       hedefe taşıma ve kayıt
@@ -105,7 +121,8 @@ Yol haritası:
 
 - [x] Depo iskeleti: Composer paketi, PSR-4, PHPUnit, GitHub Actions
 - [x] Yapılandırma nesnesi: dizinler, sınırlar, uzantılar, izinler
-- [ ] Karantina, uzantı ve imza denetimi, boyut sınırı
+- [x] Karantina: web kökü dışına, rastgele adla, çalıştırma izni olmadan yazma
+- [ ] Uzantı ve imza denetimi, boyut sınırı
 - [ ] Sürükle-bırak arayüz ve ilerleme
 - [ ] Görsel temizleme (meta veri atma, yeniden kodlama)
 - [ ] ClamAV entegrasyonu
