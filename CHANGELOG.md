@@ -16,6 +16,8 @@ Bu dosya [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) düzenini, 
 - Her yazmadan önce karantina dizini yeniden denetlenir: sembolik bağlantıyla değiştirilmiş, web kökünün içine düşmüş ya da herkese yazılabilir dizine yazılmaz.
 - `Aktar\Support\ClientName`: istemci adından yol parçalarını, denetim ve yön değiştirme karakterlerini, geçersiz UTF-8'i atar.
 - `QuarantineException` (hata türleri sabitlerle: güvensiz dizin, yüklenmemiş dosya, sınır, okuma, yazma, geçersiz kimlik).
+- Uzantı izin listesi `Aktar\Inspect\Extension`: `check($config, $istemciAdi)` adı temizler, son uzantıyı küçük harfle `allowed_extensions` listesinde arar ve izinli uzantıyı döner. Uzantısız ad, izinsiz uzantı ve aradaki parçalardan biri yasak uzantı olan ad (`kabuk.php.jpg`, `a.asp:.png`, `a.php .jpg`) reddedilir.
+- Kullanıcıya gösterilecek reddetme hatası `Aktar\Exception\RejectedException`: Türkçe, yol içermeyen mesaj; program için sabit `reason` (`extension_missing`, `extension_not_allowed`, `extension_double`) ve temizlenmiş istemci adı.
 - PHPUnit 11 testleri ve GitHub Actions: PHP 8.2, 8.3 ve 8.4 ile doğrulama, sözdizimi denetimi ve testler.
 
 ### Güvenlik

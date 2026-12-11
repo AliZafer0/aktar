@@ -84,6 +84,22 @@ sürükle-bırak arayüz → yükleme → karantina → denetim → temizleme �
   - Yolda bir dosya ya da bağlantı varsa üzerine yazılmaz. PHP'nin `x` (O_EXCL) kipi sarkan bir sembolik bağlantıyı izleyip gösterdiği yere dosya açabiliyor. Bu yüzden açmadan önce yol, açtıktan sonra da açılan dosyanın inode'u denetlenir.
   - Kopyalarken `max_file_size` sayılır. Sınır aşılırsa, okuma ya da yazma bozulursa yarım dosya silinir. `storeUpload` yalnız bu istekte gerçekten yüklenmiş dosyayı (`is_uploaded_file`) kabul eder. `storeLocal` ve `storeStream` komut satırından içe aktarma ve parça parça yükleme içindir.
   - İstemci adı ayrıca temizlenir (`Support\ClientName`): yol parçaları, denetim karakterleri, yön değiştiren Unicode karakterleri (`fatura‮gpj.exe` hilesi) ve geçersiz UTF-8 atılır, 255 baytla sınırlanır.
+- **Uzantı izin listesi:** `Aktar\Inspect\Extension` istemcinin verdiği adı denetler.
+
+  ```php
+  try {
+      $uzanti = Extension::check($config, $_FILES['belge']['name']);   // "jpg"
+  } catch (RejectedException $e) {
+      $e->reason;        // "extension_not_allowed" gibi sabit bir neden
+      $e->getMessage();  // "“.exe” uzantılı dosyalar alınmıyor. Alınan türler: jpg, pdf, png."
+  }
+  ```
+
+  - Ad önce temizlenir; sondaki nokta ve boşluklar (`kabuk.php.`), yön değiştiren karakterler (`fatura‮gpj.exe`) ve yol parçaları uzantıyı gizleyemez.
+  - Uzantı son noktadan sonrasıdır ve küçük harfe çevrilir. Takma ad yoktur: `jpeg` almak istiyorsan listeye ayrıca yaz.
+  - Son uzantı izinli olsa bile aradaki parçalardan biri çalıştırılabilir bir uzantıysa (`kabuk.php.jpg`, `a.asp:.png`) dosya reddedilir. Diskteki ad zaten rastgele ve uzantısızdır; bu kural dosya bir gün özgün adıyla yanlış ayarlı bir sunucuya konursa diye vardır.
+  - `RejectedException` mesajı kullanıcıya gösterilebilir: Türkçedir, yol ya da sunucu ayrıntısı içermez, istemcinin yazdığı garip karakterleri yansıtmaz.
+  - Bu denetim yalnız ada bakar. İçeriğin gerçekten o türde olduğunu imza denetimi söyleyecek (yol haritasında sıradaki adım).
 - **Sunucu ayarları:** Yükleme dizininde PHP'nin çalışmaması için Apache ve Nginx örnek yapılandırmaları birlikte gelecek.
 
 ## Yapı
@@ -97,7 +113,7 @@ aktar/
 │  ├─ Config.php    ayarlar ve değiştirilemez güvenlik kuralları
 │  ├─ Support/      bayt büyüklükleri, yol çözümleme
 │  ├─ Upload/       karantina (Quarantine, QuarantinedFile)
-│  ├─ Inspect/      uzantı, imza, boyut, antivirüs denetimleri
+│  ├─ Inspect/      uzantı (hazır), imza, boyut, antivirüs denetimleri
 │  ├─ Sanitize/     tür başına temizleyiciler
 │  └─ Import/       hedefe taşıma ve kayıt
 ├─ examples/        çalışan küçük bir örnek uygulama
@@ -122,7 +138,8 @@ Yol haritası:
 - [x] Depo iskeleti: Composer paketi, PSR-4, PHPUnit, GitHub Actions
 - [x] Yapılandırma nesnesi: dizinler, sınırlar, uzantılar, izinler
 - [x] Karantina: web kökü dışına, rastgele adla, çalıştırma izni olmadan yazma
-- [ ] Uzantı ve imza denetimi, boyut sınırı
+- [x] Uzantı izin listesi
+- [ ] İmza denetimi, boyut sınırı ve PHP yükleme hatalarının çevrilmesi
 - [ ] Sürükle-bırak arayüz ve ilerleme
 - [ ] Görsel temizleme (meta veri atma, yeniden kodlama)
 - [ ] ClamAV entegrasyonu
