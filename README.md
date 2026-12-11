@@ -100,6 +100,33 @@ sürükle-bırak arayüz → yükleme → karantina → denetim → temizleme �
   - Son uzantı izinli olsa bile aradaki parçalardan biri çalıştırılabilir bir uzantıysa (`kabuk.php.jpg`, `a.asp:.png`) dosya reddedilir. Diskteki ad zaten rastgele ve uzantısızdır; bu kural dosya bir gün özgün adıyla yanlış ayarlı bir sunucuya konursa diye vardır.
   - `RejectedException` mesajı kullanıcıya gösterilebilir: Türkçedir, yol ya da sunucu ayrıntısı içermez, istemcinin yazdığı garip karakterleri yansıtmaz.
   - Bu denetim yalnız ada bakar. İçeriğin gerçekten o türde olduğunu imza denetimi söyleyecek (yol haritasında sıradaki adım).
+- **Boyut sınırı ve PHP yükleme hataları:** `Aktar\Inspect\Size` PHP'nin hata kodlarını ve boyut sınırlarını kullanıcıya gösterilebilir Türkçe hatalara çevirir.
+
+  ```php
+  try {
+      Size::checkPostOverflow($_SERVER, $_FILES, $_POST);          // post_max_size aşıldıysa $_FILES boş gelir
+      $f = $_FILES['belge'];
+      Size::checkUploadError($config, $f['error'], $f['name']);     // UPLOAD_ERR_*
+      Size::checkFile($config, $f['size'], $f['name']);             // boş mu, sınırı aşıyor mu
+  } catch (RejectedException $e) {
+      if ($e->isServerFault()) {
+          error_log('[aktar] ' . $e->detail);                       // ör. "UPLOAD_ERR_NO_TMP_DIR: geçici dizin yok"
+      }
+      echo $e->getMessage();                                        // "Dosya çok büyük. En çok 10 MB olabilir."
+  }
+  ```
+
+  | PHP kodu | `reason` | Kullanıcının gördüğü |
+  | --- | --- | --- |
+  | `UPLOAD_ERR_INI_SIZE`, `UPLOAD_ERR_FORM_SIZE` | `too_large` | Dosya çok büyük. En çok 10 MB olabilir. |
+  | `UPLOAD_ERR_PARTIAL` | `partial` | Dosya yarım geldi; bağlantı kesilmiş olabilir. Yeniden dene. |
+  | `UPLOAD_ERR_NO_FILE` | `no_file` | Dosya seçilmedi. |
+  | `UPLOAD_ERR_NO_TMP_DIR`, `UPLOAD_ERR_CANT_WRITE`, `UPLOAD_ERR_EXTENSION`, bilinmeyen | `server_error` | Sunucu dosyayı şu an alamıyor. Biraz sonra yeniden dene. |
+
+  - Mesajdaki sınır her zaman gerçekten geçerli olan sınırdır: `max_file_size`, `upload_max_filesize` ve `post_max_size` değerlerinin en küçüğü.
+  - Sunucu kaynaklı hatalarda kullanıcıya teknik ayrıntı gösterilmez; ayrıntı `detail` alanındadır ve günlüğe yazılmalıdır.
+  - `post_max_size` aşılınca PHP gövdeyi hiç okumaz ve hata kodu da vermez: `$_POST` ile `$_FILES` boş gelir. `checkPostOverflow()` bunu `CONTENT_LENGTH`'ten tanır.
+  - `checkBatch()` bir istekteki dosya sayısını (`max_files`) ve toplam boyutu (`max_total_size`) denetler. Boş dosya (`empty`) da reddedilir.
 - **Sunucu ayarları:** Yükleme dizininde PHP'nin çalışmaması için Apache ve Nginx örnek yapılandırmaları birlikte gelecek.
 
 ## Yapı
@@ -113,7 +140,7 @@ aktar/
 │  ├─ Config.php    ayarlar ve değiştirilemez güvenlik kuralları
 │  ├─ Support/      bayt büyüklükleri, yol çözümleme
 │  ├─ Upload/       karantina (Quarantine, QuarantinedFile)
-│  ├─ Inspect/      uzantı (hazır), imza, boyut, antivirüs denetimleri
+│  ├─ Inspect/      uzantı ve boyut (hazır), imza, antivirüs denetimleri
 │  ├─ Sanitize/     tür başına temizleyiciler
 │  └─ Import/       hedefe taşıma ve kayıt
 ├─ examples/        çalışan küçük bir örnek uygulama
@@ -139,7 +166,8 @@ Yol haritası:
 - [x] Yapılandırma nesnesi: dizinler, sınırlar, uzantılar, izinler
 - [x] Karantina: web kökü dışına, rastgele adla, çalıştırma izni olmadan yazma
 - [x] Uzantı izin listesi
-- [ ] İmza denetimi, boyut sınırı ve PHP yükleme hatalarının çevrilmesi
+- [x] Boyut sınırı ve PHP yükleme hatalarının çevrilmesi
+- [ ] İmza denetimi
 - [ ] Sürükle-bırak arayüz ve ilerleme
 - [ ] Görsel temizleme (meta veri atma, yeniden kodlama)
 - [ ] ClamAV entegrasyonu

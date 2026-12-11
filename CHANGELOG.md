@@ -18,6 +18,8 @@ Bu dosya [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) düzenini, 
 - `QuarantineException` (hata türleri sabitlerle: güvensiz dizin, yüklenmemiş dosya, sınır, okuma, yazma, geçersiz kimlik).
 - Uzantı izin listesi `Aktar\Inspect\Extension`: `check($config, $istemciAdi)` adı temizler, son uzantıyı küçük harfle `allowed_extensions` listesinde arar ve izinli uzantıyı döner. Uzantısız ad, izinsiz uzantı ve aradaki parçalardan biri yasak uzantı olan ad (`kabuk.php.jpg`, `a.asp:.png`, `a.php .jpg`) reddedilir.
 - Kullanıcıya gösterilecek reddetme hatası `Aktar\Exception\RejectedException`: Türkçe, yol içermeyen mesaj; program için sabit `reason` (`extension_missing`, `extension_not_allowed`, `extension_double`) ve temizlenmiş istemci adı.
+- Boyut sınırı ve PHP yükleme hataları `Aktar\Inspect\Size`: `checkUploadError` (`UPLOAD_ERR_*` kodları Türkçe mesaja ve sabit `reason`'a çevrilir), `checkFile` (boş dosya ve geçerli sınır), `checkBatch` (dosya sayısı ve toplam boyut), `checkPostOverflow` (`post_max_size` aşılınca boş gelen `$_FILES`'ı `CONTENT_LENGTH`'ten tanır). Mesajdaki sınır, ayar ile php.ini sınırlarının en küçüğüdür.
+- `RejectedException`'a yeni nedenler (`too_large`, `empty`, `partial`, `no_file`, `too_many`, `total_too_large`, `server_error`), yalnız günlük için `detail` alanı ve `isServerFault()`.
 - PHPUnit 11 testleri ve GitHub Actions: PHP 8.2, 8.3 ve 8.4 ile doğrulama, sözdizimi denetimi ve testler.
 
 ### Güvenlik
