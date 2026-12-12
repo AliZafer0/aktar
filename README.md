@@ -116,8 +116,10 @@ sürükle-bırak arayüz → yükleme → karantina → denetim → temizleme �
   - Her uzantının kabul ettiği türler `Signature::TYPES` tablosundadır. Tabloda olmayan bir uzantıya izin verdiysen türünü `$extraTypes` ile bildir; yoksa `ConfigurationException` atılır.
   - İçerik izinli başka bir türse mesaj doğru uzantıyı önerir (`.jpg` adlı PNG için `.png`).
   - Çalıştırılabilir içerik (PHP, kabuk betiği, ELF, Windows programı) uzantısı ne olursa olsun reddedilir.
-  - libmagic yalnız dosyanın başına bakar. Bu yüzden metin türleri (`txt`, `csv`, `json`, `md`, `xml`, `svg`) baştan sona `<?php` ve `<?=` için ayrıca taranır.
-  - İmza "içerik şu türe benziyor" der, "zararsız" demez: geçerli bir GIF başlığının ardına kod eklenmiş çok kimlikli dosyalar imzadan geçer. Onları görsellerin yeniden kodlanması temizleyecek.
+  - libmagic yalnız dosyanın başına bakar. Bu yüzden her dosya baştan sona `<?php` ve `__halt_compiler` (phar kökü) için taranır; metin türlerinde (`txt`, `csv`, `json`, `md`, `xml`, `svg`) ayrıca `<?=` aranır.
+  - Çok kimlikli (polyglot) dosyalar da böyle yakalanır: gerçek bir GIF başlığının ardına, JPEG yorumuna, PNG metin parçasına ya da PDF'in içine gizlenmiş PHP. İkili dosyalarda üç baytlık `<?=` aranmaz, çünkü büyük bir görselde rastlantıyla çıkabilir.
+  - İmza "içerik şu türe benziyor" der, "zararsız" demez: SVG'deki betik, PDF'deki JavaScript ve arşivlerin içi burada denetlenmez, sıkıştırılmış içerik açılmaz. Bunlar ileriki adımların (HTML/PDF denetimi, görsel temizleme, ClamAV) işi.
+- **Saldırı derlemi:** `tests/SaldiriTest.php`, ad ve içerik denetimini art arda çalıştırıp bilinen yükleme saldırılarını dener. Çift uzantı (`kabuk.php.jpg`, `kabuk.pHp5.png`, `kabuk.phar.gif`), NUL baytı ve yazıyla `%00`, IIS noktalı virgülü (`kabuk.asp;.jpg`), NTFS akışı (`kabuk.php::$DATA.jpg`), bölünmez boşluk, sağdan sola işaret, tam genişlik nokta, görsel adlı betikler ve PHP gizlenmiş GIF/JPEG/PNG/PDF dosyaları denenir. Zararsız karşı örnekler de var (`notlar.php-dersi.txt`, yorumunda `<?=` geçen JPEG); yanlışlıkla reddedilmemeleri gerekir.
 - **Boyut sınırı ve PHP yükleme hataları:** `Aktar\Inspect\Size` PHP'nin hata kodlarını ve boyut sınırlarını kullanıcıya gösterilebilir Türkçe hatalara çevirir.
 
   ```php
@@ -186,6 +188,7 @@ Yol haritası:
 - [x] Uzantı izin listesi
 - [x] Boyut sınırı ve PHP yükleme hatalarının çevrilmesi
 - [x] İmza denetimi
+- [x] Çift uzantı ve çok kimlikli dosya testleri
 - [ ] Sürükle-bırak arayüz ve ilerleme
 - [ ] Görsel temizleme (meta veri atma, yeniden kodlama)
 - [ ] ClamAV entegrasyonu

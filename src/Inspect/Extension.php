@@ -18,8 +18,9 @@ use Aktar\Support\ClientName;
  *   nokta ve boşluklar atılır ("fatura\u{202E}gpj.exe" → "faturagpj.exe", "a.php." → "a.php").
  * - Uzantı son noktadan sonrasıdır, küçük harfe çevrilir ("FOTO.JPG" → "jpg"). Uzantısız ad reddedilir.
  * - Uzantı Config::allowedExtensions içinde olmalı; takma ad yoktur ("jpeg" ayrıca yazılmalı).
- * - Aradaki parçalardan biri yasak bir uzantıysa ("kabuk.php.jpg", "a.phtml.png") ad reddedilir. Dosya
- *   bir gün özgün adıyla yanlış ayarlı bir sunucuya konursa çift uzantı yeniden tehlikeli olur.
+ * - Aradaki parçalardan biri yasak bir uzantıysa ("kabuk.php.jpg", "a.phtml.png", "a.php;.jpg") ad
+ *   reddedilir. Dosya bir gün özgün adıyla yanlış ayarlı bir sunucuya konursa çift uzantı yeniden tehlikeli
+ *   olur. "notlar.php-dersi.txt" gibi yalnız yasak sözcükle başlayan parçalar geçer.
  */
 final class Extension
 {
@@ -65,11 +66,13 @@ final class Extension
         }
         $parts = explode('.', $name);
         foreach (array_slice($parts, 1, -1) as $part) {
-            // "php " ya da "php:" gibi kuyruklu parçalar da sayılır (Windows sondaki boşluğu ve ADS'yi yok sayar).
-            if (preg_match('/^[a-z0-9]+/i', trim($part), $m) && in_array(strtolower($m[0]), Config::FORBIDDEN_EXTENSIONS, true)) {
+            // "php ", "php:", "php;", "php%00" gibi kuyruklu parçalar da sayılır: Windows sondaki boşluğu ve ADS'yi
+            // yok sayar, IIS noktalı virgülden sonrasını okumaz, kötü kodlanmış bir yol %00'da kesilir.
+            // "php-dersi" ise bir uzantı değildir; tire ya da harfle süren parça geçer.
+            if (preg_match('/^([a-z0-9]+)(?:$|[\s\x{00A0}:;%])/iu', trim($part), $m) && in_array(strtolower($m[1]), Config::FORBIDDEN_EXTENSIONS, true)) {
                 throw new RejectedException(
                     RejectedException::EXTENSION_DOUBLE,
-                    "Dosya adında çalıştırılabilir bir uzantı var (“.{$m[0]}”). Güvenlik nedeniyle alınmıyor; dosyayı yeniden adlandır.",
+                    "Dosya adında çalıştırılabilir bir uzantı var (“.{$m[1]}”). Güvenlik nedeniyle alınmıyor; dosyayı yeniden adlandır.",
                     $name,
                 );
             }

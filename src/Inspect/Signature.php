@@ -20,10 +20,16 @@ use Aktar\Support\ClientName;
  *   zaman reddedilir; ".txt" adlı bir PHP betiği de içeri giremez.
  * - Metin türlerinde (txt, csv, json, md…) içerik baştan sona PHP açılış etiketi için taranır: libmagic
  *   yalnız dosyanın başına bakar, "Merhaba\n<?php system(...)" onun için düz metindir.
+ * - Çok kimlikli (polyglot) dosyalar: geçerli bir GIF/JPEG/PNG/PDF başlığının ardına, EXIF yorumuna ya da
+ *   bir PNG metin parçasına gizlenmiş PHP. İmzadan geçerler, çünkü başlık gerçektir. Bu yüzden her dosya,
+ *   türü ne olursa olsun, `<?php` ve `__halt_compiler` (phar arşivi kökü) için baştan sona taranır.
+ *   İkili dosyalarda kısa etiket `<?=` aranmaz: üç baytlık dizi büyük bir JPEG'de rastlantıyla çıkabilir,
+ *   beş baytlık `<?php`in rastlantıyla çıkması ise pratikte olanaksızdır.
  * - Tabloda olmayan bir uzantıya izin verilmişse ayar hatasıdır: `$extraTypes` ile türü bildir.
  *
- * Bu denetim "içeriği şu türe benziyor" der, "zararsız" demez: geçerli bir GIF başlığının ardına kod
- * eklenmiş çok kimlikli (polyglot) dosyalar imzadan geçer. Onları görsellerin yeniden kodlanması temizler.
+ * Bu denetim "içeriği şu türe benziyor" der, "zararsız" demez. PHP dışı yükler (SVG'de betik, PDF'de
+ * JavaScript, arşivin içindeki dosyalar) burada aranmaz; onlar ileriki adımların (HTML/PDF denetimi,
+ * görsellerin yeniden kodlanması, ClamAV) işidir. Sıkıştırılmış içerik (zip, gz, PDF akışları) açılmaz.
  */
 final class Signature
 {
@@ -133,12 +139,16 @@ final class Signature
             throw new RejectedException(RejectedException::SIGNATURE_MISMATCH, $message, $name, "uzantı $ext, algılanan tür $type");
         }
 
-        if (in_array($ext, self::TEXT_EXTENSIONS, true) && self::containsPhpTag($path)) {
+        $text = in_array($ext, self::TEXT_EXTENSIONS, true);
+        $found = self::findPhp($path, $text);
+        if ($found !== null) {
             throw new RejectedException(
                 RejectedException::SIGNATURE_EXECUTABLE,
-                'Dosyada sunucuda çalışabilecek kod (PHP etiketi) var. Güvenlik nedeniyle alınmıyor.',
+                $text
+                    ? 'Dosyada sunucuda çalışabilecek kod (PHP etiketi) var. Güvenlik nedeniyle alınmıyor.'
+                    : 'Dosyanın içine sunucuda çalışabilecek kod gizlenmiş (çok kimlikli dosya). Güvenlik nedeniyle alınmıyor.',
                 $name,
-                'metin dosyasında PHP açılış etiketi',
+                ($text ? 'metin dosyasında' : "$type içinde") . " “{$found}”",
             );
         }
 
@@ -158,30 +168,38 @@ final class Signature
     }
 
     /**
-     * Dosyada `<?php` ya da `<?=` var mı. Parça parça okunur; parça sınırına düşen etiket kaçmasın diye
-     * önceki parçanın son 4 baytı taşınır. Büyük/küçük harf duyarsız (PHP öyle okur).
+     * Dosyada PHP kodu izi var mı; varsa bulunan diziyi döner. Aranan: `<?php` ve `__halt_compiler`
+     * (büyük/küçük harf duyarsız, PHP öyle okur); metin dosyalarında ayrıca `<?=`. Parça parça okunur;
+     * parça sınırına düşen dizi kaçmasın diye önceki parçanın son baytları taşınır.
      */
-    private static function containsPhpTag(string $path): bool
+    private static function findPhp(string $path, bool $shortTag): ?string
     {
+        $needles = ['<?php', '__halt_compiler'];
         $h = fopen($path, 'rb');
         if ($h === false) {
-            return true;   // okuyamadığını geçirme
+            return 'okunamadı';   // okuyamadığını geçirme
         }
         try {
+            $carry = strlen('__halt_compiler') - 1;
             $tail = '';
             while (!feof($h)) {
                 $chunk = fread($h, 65536);
                 if ($chunk === false) {
-                    return true;
+                    return 'okunamadı';
                 }
                 $buf = $tail . $chunk;
-                if (stripos($buf, '<?php') !== false || str_contains($buf, '<?=')) {
-                    return true;
+                foreach ($needles as $needle) {
+                    if (stripos($buf, $needle) !== false) {
+                        return $needle;
+                    }
                 }
-                $tail = substr($buf, -4);
+                if ($shortTag && str_contains($buf, '<?=')) {
+                    return '<?=';
+                }
+                $tail = substr($buf, -$carry);
             }
 
-            return false;
+            return null;
         } finally {
             fclose($h);
         }

@@ -21,8 +21,12 @@ Bu dosya [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) düzenini, 
 - Boyut sınırı ve PHP yükleme hataları `Aktar\Inspect\Size`: `checkUploadError` (`UPLOAD_ERR_*` kodları Türkçe mesaja ve sabit `reason`'a çevrilir), `checkFile` (boş dosya ve geçerli sınır), `checkBatch` (dosya sayısı ve toplam boyut), `checkPostOverflow` (`post_max_size` aşılınca boş gelen `$_FILES`'ı `CONTENT_LENGTH`'ten tanır). Mesajdaki sınır, ayar ile php.ini sınırlarının en küçüğüdür.
 - `RejectedException`'a yeni nedenler (`too_large`, `empty`, `partial`, `no_file`, `too_many`, `total_too_large`, `server_error`), yalnız günlük için `detail` alanı ve `isServerFault()`.
 - İmza denetimi `Aktar\Inspect\Signature`: `check($yol, $uzanti, $istemciAdi, $ekTurler)` içeriğin MIME türünü `finfo` ile bulur, uzantının kabul ettiği türlerle (`Signature::TYPES`) karşılaştırır ve türü döner. Uyuşmazlıkta (`signature_mismatch`) mesaj doğru uzantıyı önerir. Çalıştırılabilir içerik (PHP, kabuk betiği, ELF, Windows programı) her uzantıda reddedilir (`signature_executable`); metin türleri ayrıca baştan sona PHP açılış etiketi için taranır. Tabloda olmayan izinli uzantı `ConfigurationException` verir.
+- Saldırı derlemi `tests/SaldiriTest.php`: çift uzantılı adlar, ad hileleri (NUL, `%00`, `;`, `::$DATA`, bölünmez boşluk, sağdan sola işaret, tam genişlik nokta) ve çok kimlikli dosyalar ad ve içerik denetiminden art arda geçirilir; zararsız karşı örnekler de denenir.
 - PHPUnit 11 testleri ve GitHub Actions: PHP 8.2, 8.3 ve 8.4 ile doğrulama, sözdizimi denetimi ve testler.
 
 ### Güvenlik
+
+- Çok kimlikli dosyalar: imza denetimi artık her dosyayı (yalnız metinleri değil) baştan sona `<?php` ve `__halt_compiler` için tarar. Gerçek bir GIF/JPEG/PNG/PDF başlığının ardına ya da içine gizlenmiş PHP `signature_executable` ile reddedilir. Metinlerde ayrıca `<?=` aranır.
+- Çift uzantı denetimi IIS'in noktalı virgül (`kabuk.asp;.jpg`) ve yazıyla `%00` (`kabuk.php%00.jpg`) hilelerini de yakalar. `notlar.php-dersi.txt` gibi yalnız yasak sözcükle başlayan parçalar artık yanlışlıkla reddedilmez.
 
 - PHP'nin `fopen(..., 'x')` çağrısı sarkan bir sembolik bağlantıyı izleyip gösterdiği yere dosya açabiliyor (O_EXCL'e rağmen). Karantina buna güvenmez: açmadan önce yolda hiçbir girdi olmadığına bakar, açtıktan sonra tanıtıcının inode'unu yoldaki normal dosyayla karşılaştırır. Testi: `QuarantineTest::testSembolikBaglantiyaYazmaz`.
