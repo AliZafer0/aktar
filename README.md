@@ -99,7 +99,25 @@ sürükle-bırak arayüz → yükleme → karantina → denetim → temizleme �
   - Uzantı son noktadan sonrasıdır ve küçük harfe çevrilir. Takma ad yoktur: `jpeg` almak istiyorsan listeye ayrıca yaz.
   - Son uzantı izinli olsa bile aradaki parçalardan biri çalıştırılabilir bir uzantıysa (`kabuk.php.jpg`, `a.asp:.png`) dosya reddedilir. Diskteki ad zaten rastgele ve uzantısızdır; bu kural dosya bir gün özgün adıyla yanlış ayarlı bir sunucuya konursa diye vardır.
   - `RejectedException` mesajı kullanıcıya gösterilebilir: Türkçedir, yol ya da sunucu ayrıntısı içermez, istemcinin yazdığı garip karakterleri yansıtmaz.
-  - Bu denetim yalnız ada bakar. İçeriğin gerçekten o türde olduğunu imza denetimi söyleyecek (yol haritasında sıradaki adım).
+  - Bu denetim yalnız ada bakar. İçeriğin gerçekten o türde olduğunu imza denetimi söyler.
+- **İmza denetimi:** `Aktar\Inspect\Signature` karantinadaki dosyanın içeriğine (`finfo`) bakar ve uzantıyla karşılaştırır.
+
+  ```php
+  try {
+      $uzanti = Extension::check($config, $f['name']);
+      $dosya = $karantina->storeUpload($f['tmp_name'], $f['name']);
+      $tur = Signature::check($dosya->path, $uzanti, $f['name']);              // "image/png"
+  } catch (RejectedException $e) {
+      $e->reason;        // "signature_mismatch" ya da "signature_executable"
+      $e->getMessage();  // "Dosyanın adı .jpg ama içeriği PNG görseli. Doğru uzantıyla (.png) yeniden kaydedip yükle."
+  }
+  ```
+
+  - Her uzantının kabul ettiği türler `Signature::TYPES` tablosundadır. Tabloda olmayan bir uzantıya izin verdiysen türünü `$extraTypes` ile bildir; yoksa `ConfigurationException` atılır.
+  - İçerik izinli başka bir türse mesaj doğru uzantıyı önerir (`.jpg` adlı PNG için `.png`).
+  - Çalıştırılabilir içerik (PHP, kabuk betiği, ELF, Windows programı) uzantısı ne olursa olsun reddedilir.
+  - libmagic yalnız dosyanın başına bakar. Bu yüzden metin türleri (`txt`, `csv`, `json`, `md`, `xml`, `svg`) baştan sona `<?php` ve `<?=` için ayrıca taranır.
+  - İmza "içerik şu türe benziyor" der, "zararsız" demez: geçerli bir GIF başlığının ardına kod eklenmiş çok kimlikli dosyalar imzadan geçer. Onları görsellerin yeniden kodlanması temizleyecek.
 - **Boyut sınırı ve PHP yükleme hataları:** `Aktar\Inspect\Size` PHP'nin hata kodlarını ve boyut sınırlarını kullanıcıya gösterilebilir Türkçe hatalara çevirir.
 
   ```php
@@ -140,7 +158,7 @@ aktar/
 │  ├─ Config.php    ayarlar ve değiştirilemez güvenlik kuralları
 │  ├─ Support/      bayt büyüklükleri, yol çözümleme
 │  ├─ Upload/       karantina (Quarantine, QuarantinedFile)
-│  ├─ Inspect/      uzantı ve boyut (hazır), imza, antivirüs denetimleri
+│  ├─ Inspect/      uzantı, boyut ve imza (hazır), antivirüs denetimleri
 │  ├─ Sanitize/     tür başına temizleyiciler
 │  └─ Import/       hedefe taşıma ve kayıt
 ├─ examples/        çalışan küçük bir örnek uygulama
@@ -167,7 +185,7 @@ Yol haritası:
 - [x] Karantina: web kökü dışına, rastgele adla, çalıştırma izni olmadan yazma
 - [x] Uzantı izin listesi
 - [x] Boyut sınırı ve PHP yükleme hatalarının çevrilmesi
-- [ ] İmza denetimi
+- [x] İmza denetimi
 - [ ] Sürükle-bırak arayüz ve ilerleme
 - [ ] Görsel temizleme (meta veri atma, yeniden kodlama)
 - [ ] ClamAV entegrasyonu

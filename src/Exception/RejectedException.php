@@ -21,6 +21,10 @@ final class RejectedException extends \RuntimeException implements AktarExceptio
     public const NO_FILE = 'no_file';
     public const TOO_MANY = 'too_many';
     public const TOTAL_TOO_LARGE = 'total_too_large';
+    /** İçerik (imza) uzantıyla uyuşmuyor. */
+    public const SIGNATURE_MISMATCH = 'signature_mismatch';
+    /** İçerik çalıştırılabilir: program, betik ya da metin içinde PHP etiketi. */
+    public const SIGNATURE_EXECUTABLE = 'signature_executable';
     /** Kullanıcının elinde olmayan sunucu sorunu (geçici dizin yok, diske yazılamadı…); ayrıntı `detail`'de. */
     public const SERVER_ERROR = 'server_error';
 
