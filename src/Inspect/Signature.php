@@ -24,7 +24,8 @@ use Aktar\Support\ClientName;
  *   bir PNG metin parçasına gizlenmiş PHP. İmzadan geçerler, çünkü başlık gerçektir. Bu yüzden her dosya,
  *   türü ne olursa olsun, `<?php` ve `__halt_compiler` (phar arşivi kökü) için baştan sona taranır.
  *   İkili dosyalarda kısa etiket `<?=` aranmaz: üç baytlık dizi büyük bir JPEG'de rastlantıyla çıkabilir,
- *   beş baytlık `<?php`in rastlantıyla çıkması ise pratikte olanaksızdır.
+ *   beş baytlık `<?php`in rastlantıyla çıkması ise pratikte olanaksızdır. BİLİNEN SINIR: bu yüzden `<?=`
+ *   ile gizlenmiş kod ikili dosyada yakalanmaz; kesin çözüm görselin yeniden kodlanmasıdır.
  * - Tabloda olmayan bir uzantıya izin verilmişse ayar hatasıdır: `$extraTypes` ile türü bildir.
  *
  * Bu denetim "içeriği şu türe benziyor" der, "zararsız" demez. PHP dışı yükler (SVG'de betik, PDF'de
