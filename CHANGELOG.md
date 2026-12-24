@@ -29,6 +29,10 @@ Bu dosya [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) düzenini, 
 - `Aktar\Pipeline\Result` ve `Report`: dosya başına sonuç, `accepted|partial|rejected` durumu, kullanıcının düzeltebileceği nedeni öne alan HTTP kodu, istemciye güvenli `toArray()` ve denetim karakterlerinden arındırılmış `logLines()`.
 - Ret nedenleri kataloğu `Aktar\Reasons::ALL`: her neden için HTTP kodu, kısa başlık, kullanıcı düzeltebilir mi, istek düzeyinde mi. Katalogda olmayan neden (eklenen aşamalardan) için genel başlık.
 
+- Kayıt arayüzü `Aktar\Log\Logger` ve olay nesnesi `Event` (`file.accepted`, `file.rejected`, `request.rejected`; `info`/`warning`/`error`). `Pipeline::withLogger()` her sonucu süresiyle, istek kimliğiyle ve kısaltılmış IP ile yazar; `process(..., context: [...])` ek alan kabul eder. Raporun `toArray()` çıktısında `request` kimliği.
+- `JsonLinesLogger`: tek satırda bir JSON nesnesi, kilit dosyasıyla eş zamanlı yazma, boyuta göre döndürme (`keep` kadar eski dosya), `0640` izin. Yazılamazsa yüklemeyi bozmaz (`lastError()`); yanlış kurulumda `ConfigurationException`.
+- `PsrBridge` (psr/log bağımlılığı olmadan PSR-3 kayıtçılarına iletme), `MemoryLogger`, `NullLogger`, `Anonymize::ip()` (IPv4 /24, IPv6 /48).
+
 ### Güvenlik
 
 - Çok kimlikli dosyalar: imza denetimi artık her dosyayı (yalnız metinleri değil) baştan sona `<?php` ve `__halt_compiler` için tarar. Gerçek bir GIF/JPEG/PNG/PDF başlığının ardına ya da içine gizlenmiş PHP `signature_executable` ile reddedilir. Metinlerde ayrıca `<?=` aranır. Bilinen sınır: ikili dosyalarda kısa etiket (`<?=`) aranmaz (rastlantısal eşleşme çok sık olur); onu görsellerin yeniden kodlanması kapatacak.

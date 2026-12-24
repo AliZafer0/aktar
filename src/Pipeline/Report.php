@@ -18,6 +18,8 @@ final class Report
         public readonly ?string $batchReason = null,
         public readonly ?string $batchMessage = null,
         public readonly ?string $batchDetail = null,
+        /** İstek kimliği: günlükteki satırlarla eşleşir; kullanıcı destek isterken bunu verir. */
+        public readonly ?string $requestId = null,
     ) {
     }
 
@@ -74,6 +76,9 @@ final class Report
             $out['reason'] = $this->batchReason;
             $out['title'] = Reasons::title($this->batchReason);
             $out['message'] = $this->batchMessage;
+        }
+        if ($this->requestId !== null) {
+            $out['request'] = $this->requestId;
         }
         return $out;
     }

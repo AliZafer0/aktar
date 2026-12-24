@@ -164,6 +164,31 @@ sürükle-bırak arayüz → yükleme → karantina → denetim → temizleme �
   Aşamalar ucuzdan pahalıya: istek (gövde, sayı, toplam) → `yükleme` → `ad` → `boyut` → `karantina` → `imza` → `withStage()` ile eklenenler. Eklenen aşama `Aktar\Pipeline\Stage` arayüzünü uygular; `RejectedException` atarak reddeder ya da `notes`'a not düşer. Beklenmedik bir hata dosyayı `server_error` ile reddeder; `ConfigurationException` ise yutulmaz.
 
   Rapor durumu `accepted`, `partial` ya da `rejected`tir. HTTP kodu, kullanıcının düzeltebileceği nedeni sunucu hatasından önce söyler (biri uzantı, biri sunucu hatasıyla düşerse 415). Ret nedenlerinin tamamı `Aktar\Reasons::ALL` kataloğundadır (HTTP kodu, kısa başlık, kullanıcı düzeltebilir mi).
+- **Kayıt (günlük):** Hat her sonucu `Aktar\Log\Logger` arayüzüne bir olay olarak yazar. Kitaplık başka pakete bağımlı değildir; hazır kayıtçılar:
+
+  | Kayıtçı | Ne yapar |
+  | --- | --- |
+  | `JsonLinesLogger` | Her olay tek satırda bir JSON nesnesi (`jq`, Loki, Vector doğrudan okur). Eş zamanlı istekler kilitle sıraya girer, boyut sınırında döndürülür (`.1`, `.2`…). |
+  | `PsrBridge` | Monolog, Laravel gibi PSR-3 kayıtçılarına iletir (psr/log'a bağımlı olmadan, yöntem adıyla). |
+  | `MemoryLogger`, `NullLogger` | Testler için bellekte tutar / hiçbir şey yazmaz (öntanımlı). |
+
+  ```php
+  use Aktar\Log\JsonLinesLogger;
+
+  $log = new JsonLinesLogger('/var/log/uygulama/aktar.jsonl', maxBytes: 10 * 1024 * 1024, keep: 5, config: $config);
+  $report = (new Pipeline($config))->withLogger($log)->handleRequest('dosya', $_FILES, $_SERVER, $_POST);
+  ```
+
+  ```json
+  {"time":"2026-12-24T21:04:05.120+00:00","level":"info","event":"file.accepted","request":"9f2c41d07ab3e815","ip":"203.0.113.0","name":"tatil.jpg","duration_ms":3.1,"id":"5c0e…","type":"image/jpeg","size":48213,"sha256":"…"}
+  {"time":"2026-12-24T21:04:05.124+00:00","level":"warning","event":"file.rejected","request":"9f2c41d07ab3e815","ip":"203.0.113.0","name":"resim.jpg","duration_ms":0.4,"reason":"signature_executable","stage":"imza","size":13,"detail":"…"}
+  ```
+
+  - Olaylar: `file.accepted` (`info`), `file.rejected` (`warning`; sunucu kaynaklıysa `error`), `request.rejected` (sayı, toplam boyut, gövde sınırı, dosya yok).
+  - Bir isteğin bütün satırları ve yanıttaki `request` alanı aynı kimliği taşır; kullanıcı destek isterken bu kimliği verir.
+  - IP adresi kısaltılarak yazılır: IPv4'ün son baytı, IPv6'nın /48'den sonrası sıfırlanır (KVKK'da veri en aza indirme). `process($girdiler, context: ['user' => $id])` ile her satıra kendi alanlarını eklersin.
+  - Satır enjeksiyonu olmaz: istemci adındaki satır sonu ve denetim karakterleri JSON'da kaçırılır, geçersiz UTF-8 yerine U+FFFD yazılır.
+  - Kayıt yazılamazsa (disk dolu, izin) yükleme bozulmaz: sorun PHP'nin hata günlüğüne bir kez yazılır, `lastError()` ile okunur. Yanlış kurulum ise hemen `ConfigurationException` atar: göreli yol, olmayan dizin, web kökünün içindeki dosya, çalıştırılabilir dosya izni.
 - **Sunucu ayarları:** Yükleme dizininde PHP'nin çalışmaması için Apache ve Nginx örnek yapılandırmaları birlikte gelecek.
 
 ## Yapı
@@ -178,6 +203,7 @@ aktar/
 │  ├─ Support/      bayt büyüklükleri, yol çözümleme
 │  ├─ Reasons.php   ret nedenleri kataloğu
 │  ├─ Pipeline/     denetim hattı, aşamalar, sonuç ve rapor
+│  ├─ Log/          kayıt arayüzü, JSON Lines günlüğü, PSR-3 köprüsü, IP kısaltma
 │  ├─ Upload/       karantina, $_FILES düzleştirme
 │  ├─ Inspect/      uzantı, boyut ve imza (hazır), antivirüs denetimleri
 │  ├─ Sanitize/     tür başına temizleyiciler
@@ -209,6 +235,7 @@ Yol haritası:
 - [x] İmza denetimi
 - [x] Çift uzantı ve çok kimlikli dosya testleri
 - [x] Denetim hattı ve ret nedenleri
+- [x] Kayıt arayüzü ve JSON günlük
 - [ ] Sürükle-bırak arayüz ve ilerleme
 - [ ] Görsel temizleme (meta veri atma, yeniden kodlama)
 - [ ] ClamAV entegrasyonu
