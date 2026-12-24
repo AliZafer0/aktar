@@ -29,6 +29,7 @@ final class Reasons
         RejectedException::SIGNATURE_MISMATCH => ['http' => 415, 'title' => 'İçerik uzantıyla uyuşmuyor', 'fix' => true, 'batch' => false],
         RejectedException::SIGNATURE_EXECUTABLE => ['http' => 422, 'title' => 'Çalıştırılabilir içerik', 'fix' => false, 'batch' => false],
         RejectedException::IMAGE_UNREADABLE => ['http' => 422, 'title' => 'Görsel açılamadı', 'fix' => true, 'batch' => false],
+        RejectedException::IMAGE_TOO_LARGE => ['http' => 422, 'title' => 'Görsel çok büyük', 'fix' => true, 'batch' => false],
         RejectedException::IMAGE_ANIMATED => ['http' => 415, 'title' => 'Hareketli görsel', 'fix' => true, 'batch' => false],
         RejectedException::SERVER_ERROR => ['http' => 500, 'title' => 'Sunucu hatası', 'fix' => false, 'batch' => false],
     ];

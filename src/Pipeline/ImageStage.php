@@ -47,6 +47,9 @@ final class ImageStage implements Stage
         if ($r['removed'] !== []) {
             $note .= '; atılanlar: ' . MetaScan::describe($r['removed']);
         }
+        if ($r['orientation'] !== 1) {
+            $note .= '; yön düzeltildi: ' . ImageSanitizer::ORIENTATION[$r['orientation']];
+        }
         if ($r['first_frame_only']) {
             $note .= sprintf('. Hareketli görselin yalnız ilk karesi alındı (%d kareden).', $r['frames']);
         } else {

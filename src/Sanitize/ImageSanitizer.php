@@ -34,9 +34,29 @@ final class ImageSanitizer
         'png_level' => 6,
         /** Hareketli GIF/PNG: "first_frame" yalnız ilk kareyi alır, "reject" dosyayı reddeder. Hareketli WebP'yi GD okuyamaz, hep reddedilir. */
         'animated' => 'first_frame',
+        /**
+         * Piksel bombası sınırı: çözmeden önce başlıktan okunan en × boy. Küçük bir dosya (ör. 50 KB'lık tek renk
+         * PNG) 50 000 × 50 000 piksel olabilir; GD onu açmaya kalkarsa piksel başına 4 bayt, 10 GB bellek ister.
+         */
+        'max_pixels' => 40_000_000,
+        /** Bir kenarın en çok uzunluğu (piksel). */
+        'max_side' => 16_384,
+        /** EXIF yönünü piksellere uygula (meta veri atılınca görüntüleyici artık döndüremez). */
+        'orient' => true,
     ];
 
-    /** @var array{jpeg_quality: int, webp_quality: int, avif_quality: int, png_level: int, animated: string} */
+    /** Yön değerinin Türkçe açıklaması. */
+    public const ORIENTATION = [
+        2 => 'yatay aynalandı',
+        3 => '180° döndürüldü',
+        4 => 'dikey aynalandı',
+        5 => 'köşegen boyunca aynalandı',
+        6 => 'saat yönünde 90° döndürüldü',
+        7 => 'ters köşegen boyunca aynalandı',
+        8 => 'saatin tersine 90° döndürüldü',
+    ];
+
+    /** @var array{jpeg_quality: int, webp_quality: int, avif_quality: int, png_level: int, animated: string, max_pixels: int, max_side: int, orient: bool} */
     private array $o;
 
     /** @param array<string, mixed> $options DEFAULTS'taki anahtarlar */
@@ -60,6 +80,14 @@ final class ImageSanitizer
         }
         if (!in_array($o['animated'], ['first_frame', 'reject'], true)) {
             throw new ConfigurationException('Görsel temizleme: animated "first_frame" ya da "reject" olmalı.');
+        }
+        foreach (['max_pixels', 'max_side'] as $k) {
+            if (!is_int($o[$k]) || $o[$k] < 1) {
+                throw new ConfigurationException("Görsel temizleme: $k pozitif bir tam sayı olmalı.");
+            }
+        }
+        if (!is_bool($o['orient'])) {
+            throw new ConfigurationException('Görsel temizleme: orient true ya da false olmalı.');
         }
         $this->o = $o;
     }
@@ -89,8 +117,8 @@ final class ImageSanitizer
     }
 
     /**
-     * @return array{bytes: string, width: int, height: int, removed: list<string>, frames: int, first_frame_only: bool}
-     * @throws RejectedException görsel okunamadı ya da hareketli görsel kabul edilmiyor
+     * @return array{bytes: string, width: int, height: int, removed: list<string>, frames: int, first_frame_only: bool, orientation: int}
+     * @throws RejectedException görsel okunamadı, çok büyük ya da hareketli görsel kabul edilmiyor
      * @throws ConfigurationException bu GD türü desteklemiyor
      */
     public function reencode(string $bytes, string $type, string $clientName = ''): array
@@ -111,6 +139,9 @@ final class ImageSanitizer
             );
         }
 
+        $orientation = $this->o['orient'] ? MetaScan::orientation($bytes, $type) : 1;
+        $this->guardSize($bytes, $type, $clientName, $orientation !== 1);
+
         $im = $this->decode($bytes, $type);
         if ($im === false) {
             throw new RejectedException(
@@ -121,6 +152,7 @@ final class ImageSanitizer
             );
         }
         try {
+            $im = self::orient($im, $orientation);
             $w = imagesx($im);
             $h = imagesy($im);
             $out = $this->encode($im, $type);
@@ -145,7 +177,106 @@ final class ImageSanitizer
             'removed' => $scan['found'],
             'frames' => $scan['frames'],
             'first_frame_only' => $scan['animated'],
+            'orientation' => $orientation,
         ];
+    }
+
+    /**
+     * Çözmeden önce boyut denetimi: başlıktaki en ve boy sınırları aşıyor mu, bu süreçte açmaya bellek yeter mi?
+     *
+     * @throws RejectedException
+     */
+    private function guardSize(string $bytes, string $type, string $clientName, bool $rotate): void
+    {
+        $info = @getimagesizefromstring($bytes);
+        if ($info === false || $info[0] < 1 || $info[1] < 1) {
+            throw new RejectedException(
+                RejectedException::IMAGE_UNREADABLE,
+                'Görsel açılamadı; dosya bozuk olabilir. Bir görsel programında açıp yeniden kaydettikten sonra yükle.',
+                $clientName,
+                "$type başlığında boyut okunamadı",
+            );
+        }
+        [$w, $h] = $info;
+        $px = $w * $h;
+        $tooBig = $w > $this->o['max_side'] || $h > $this->o['max_side'] || $px > $this->o['max_pixels'];
+        // GD gerçek renkli görselde piksel başına 4 bayt tutar; döndürmede bir kopya daha
+        $need = $px * 4 * ($rotate ? 2 : 1) + 2 * strlen($bytes) + 4 * 1024 * 1024;
+        $free = self::freeMemory();
+        if (!$tooBig && $free !== null && $need > $free) {
+            $tooBig = true;
+        }
+        if ($tooBig) {
+            throw new RejectedException(
+                RejectedException::IMAGE_TOO_LARGE,
+                sprintf(
+                    'Görsel çok büyük: %d × %d piksel. En çok %s piksel ve kenarı en çok %d piksel olan görseller alınıyor; küçültüp yeniden yükle.',
+                    $w,
+                    $h,
+                    self::megapixels(min($this->o['max_pixels'], $free === null ? PHP_INT_MAX : intdiv(max(0, $free - 4 * 1024 * 1024), 4 * ($rotate ? 2 : 1)))),
+                    $this->o['max_side'],
+                ),
+                $clientName,
+                sprintf('%d×%d, gereken ~%d MB, boş %s', $w, $h, intdiv($need, 1024 * 1024), $free === null ? 'sınırsız' : intdiv($free, 1024 * 1024) . ' MB'),
+            );
+        }
+    }
+
+    private static function megapixels(int $px): string
+    {
+        return $px >= 1_000_000 ? str_replace('.', ',', (string) round($px / 1_000_000, 1)) . ' milyon' : number_format($px, 0, ',', '.');
+    }
+
+    /** memory_limit'ten kalan bayt; sınır yoksa null. */
+    private static function freeMemory(): ?int
+    {
+        $limit = trim((string) ini_get('memory_limit'));
+        if ($limit === '' || $limit === '-1') {
+            return null;
+        }
+        $n = (int) $limit;
+        $n *= match (strtolower(substr($limit, -1))) {
+            'g' => 1024 ** 3,
+            'm' => 1024 ** 2,
+            'k' => 1024,
+            default => 1,
+        };
+        return $n <= 0 ? null : max(0, $n - memory_get_usage(true));
+    }
+
+    /** EXIF yönünü piksellere uygular; gerekirse yeni bir görsel döner (eskisini yok eder). */
+    private static function orient(\GdImage $im, int $o): \GdImage
+    {
+        if ($o === 1) {
+            return $im;
+        }
+        if ($o === 2 || $o === 4) {
+            imageflip($im, $o === 2 ? IMG_FLIP_HORIZONTAL : IMG_FLIP_VERTICAL);
+            return $im;
+        }
+        if (!imageistruecolor($im)) {
+            imagepalettetotruecolor($im);
+        }
+        imagealphablending($im, false);
+        imagesavealpha($im, true);
+        // imagerotate açıyı saatin tersine alır
+        $angle = match ($o) {
+            3 => 180,
+            5, 6 => 270,
+            7, 8 => 90,
+        };
+        $bg = imagecolorallocatealpha($im, 0, 0, 0, 127);
+        $r = imagerotate($im, $angle, $bg === false ? 0 : $bg);
+        if ($r === false) {
+            throw new \RuntimeException('görsel döndürülemedi');
+        }
+        imagedestroy($im);
+        if ($o === 5 || $o === 7) {
+            imageflip($r, IMG_FLIP_HORIZONTAL);
+        }
+        imagealphablending($r, false);
+        imagesavealpha($r, true);
+        return $r;
     }
 
     /** @return \GdImage|false */

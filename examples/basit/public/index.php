@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 use Aktar\Inspect\Extension;
 use Aktar\Log\JsonLinesLogger;
+use Aktar\Pipeline\ImageStage;
 use Aktar\Pipeline\Pipeline;
 use Aktar\Pipeline\Report;
 use Aktar\Pipeline\Result;
@@ -69,7 +70,12 @@ if ($yol === '/yukle' && $yontem === 'POST') {
     }
 
     $kayit = new JsonLinesLogger($var . '/kayit.jsonl', maxBytes: 2 * 1024 * 1024, keep: 2, config: $config);
-    $rapor = (new Pipeline($config))->withLogger($kayit)->handleRequest('dosyalar', $_FILES, $_SERVER, $_POST);
+    $hat = (new Pipeline($config))->withLogger($kayit);
+    if (extension_loaded('gd')) {
+        // görseller yeniden kodlanır: konum ve öteki meta veri atılır, yön piksellere uygulanır, dev boyutlu görsel açılmaz
+        $hat = $hat->withStage(new ImageStage());
+    }
+    $rapor = $hat->handleRequest('dosyalar', $_FILES, $_SERVER, $_POST);
 
     // İçe aktarma: kabul edilen dosya karantinadan hedef dizine taşınır, listeye yazılır.
     // (Kitaplığın kendi içe aktarma adımı gelene dek uygulama bunu kendisi yapar.)

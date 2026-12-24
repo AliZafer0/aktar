@@ -50,12 +50,17 @@ sürükle-bırak arayüz → yükleme → karantina → denetim → temizleme �
       'jpeg_quality' => 90,          // 1–100 (WebP: webp_quality 90, AVIF: avif_quality 70)
       'png_level'    => 6,           // 0–9, kayıpsız
       'animated'     => 'first_frame', // hareketli GIF/PNG: ilk kare ya da 'reject'
+      'max_pixels'   => 40_000_000,  // piksel bombası sınırı (en × boy)
+      'max_side'     => 16_384,      // bir kenarın en çok uzunluğu
+      'orient'       => true,        // EXIF yönünü piksellere uygula
   ]));
   ```
 
   Ne atıldığı dosyanın notuna yazılır (`notes['görsel']`: "Görsel yeniden kodlandı; atılanlar: konum (GPS), EXIF …"); dosyanın kimliği, boyutu ve SHA-256 özeti yeni içeriğe göre yenilenir. Çıktı yeniden taranır, meta veri kalırsa dosya alınmaz. Çözülemeyen görsel `image_unreadable` (422), kabul edilmeyen hareketli görsel `image_animated` (415) ile reddedilir; GD hareketli WebP okuyamadığından o her zaman reddedilir. Meta veriyi yalnız görmek için `Aktar\Sanitize\MetaScan::scan($baytlar, $tur)` kullanılabilir.
 
-  Henüz yapılmayanlar: EXIF yönü (döndürülmüş telefon fotoğrafı yan görünür) ve piksel bombası sınırı (küçük dosyada dev boyutlu görsel). İkisi gelene kadar aşamayı herkese açık yüklemelerde kullanma.
+  **Yön:** Telefonlar fotoğrafı çoğu zaman yan kaydedip "90° döndürerek göster" diye bir EXIF etiketi (Orientation) ekler. EXIF atılınca bu bilgi de gider; bu yüzden yön (JPEG, PNG `eXIf`, WebP) önce piksellere uygulanır. Dik çekilmiş fotoğraf dik kalır, notta "yön düzeltildi: saat yönünde 90° döndürüldü" yazar. `'orient' => false` bunu kapatır. AVIF'in kendi döndürme kutuları (`irot`, `imir`) okunmaz.
+
+  **Piksel bombası:** Birkaç KB'lık bir PNG, başlığında 50 000 × 50 000 piksel olduğunu söyleyebilir. GD onu açmaya kalkarsa piksel başına 4 bayttan 10 GB bellek ister. En ve boy, görsel çözülmeden önce başlıktan okunur (`getimagesizefromstring`). `max_pixels` ya da `max_side` aşılırsa dosya `image_too_large` (422) ile reddedilir. Ayrıca gereken bellek (döndürme gerekiyorsa iki katı) `memory_limit`ten kalanla karşılaştırılır; sığmayan görsel de aynı nedenle, sunucunun alabileceği en büyük boyut söylenerek reddedilir. 12 MP'lik bir telefon fotoğrafı için `memory_limit` en az 128M, 48 MP için 512M olmalı.
 - **Yapılandırma:** Bütün ayarlar değişmez bir `Aktar\Config` nesnesinde toplanır. Nesne kurulurken her alan denetlenir; hatalı bir ayar sessizce düzeltilmez, `ConfigurationException` atılır. Böylece kurulum hatası ilk yüklemede değil, uygulama açılırken görünür.
 
   ```php

@@ -343,6 +343,101 @@ final class MetaScan
         return ['found' => $found, 'frames' => max(1, $frames), 'animated' => $animated || $frames > 1, 'broken' => false];
     }
 
+    // ---------- yön ----------
+
+    /**
+     * EXIF yön etiketi (0x0112): 1 olduğu gibi, 2 yatay ayna, 3 180°, 4 dikey ayna, 5 köşegen ayna,
+     * 6 saat yönünde 90°, 7 ters köşegen ayna, 8 saatin tersine 90°. EXIF yoksa ya da değer geçersizse 1.
+     */
+    public static function orientation(string $bytes, string $type): int
+    {
+        $tiff = self::exifPayload($bytes, $type);
+        if ($tiff === null || strlen($tiff) < 8) {
+            return 1;
+        }
+        $le = substr($tiff, 0, 2) === 'II';
+        if (!$le && substr($tiff, 0, 2) !== 'MM') {
+            return 1;
+        }
+        $u16 = static fn (int $o): int => unpack($le ? 'v' : 'n', $tiff, $o)[1];
+        $ifd = unpack($le ? 'V' : 'N', $tiff, 4)[1];
+        if ($ifd + 2 > strlen($tiff)) {
+            return 1;
+        }
+        $count = $u16($ifd);
+        for ($k = 0; $k < $count; $k++) {
+            $o = $ifd + 2 + 12 * $k;
+            if ($o + 12 > strlen($tiff)) {
+                return 1;
+            }
+            // SHORT (tür 3), tek değer: değer alanının ilk iki baytında
+            if ($u16($o) === 0x0112 && $u16($o + 2) === 3) {
+                $v = $u16($o + 8);
+                return $v >= 1 && $v <= 8 ? $v : 1;
+            }
+        }
+        return 1;
+    }
+
+    /** İlk EXIF bloğunun TIFF gövdesi (başlıksız) ya da null. */
+    private static function exifPayload(string $b, string $type): ?string
+    {
+        $n = strlen($b);
+        if ($type === 'image/jpeg' && str_starts_with($b, "\xFF\xD8")) {
+            $i = 2;
+            while ($i + 4 <= $n && $b[$i] === "\xFF") {
+                $m = ord($b[$i + 1]);
+                if ($m === 0xDA || $m === 0xD9) {
+                    break;
+                }
+                if ($m === 0xFF) {
+                    $i++;
+                    continue;
+                }
+                $len = unpack('n', $b, $i + 2)[1];
+                if ($len < 2 || $i + 2 + $len > $n) {
+                    break;
+                }
+                if ($m === 0xE1 && substr($b, $i + 4, 6) === "Exif\x00\x00") {
+                    return substr($b, $i + 10, $len - 8);
+                }
+                $i += 2 + $len;
+            }
+            return null;
+        }
+        if ($type === 'image/png' && str_starts_with($b, "\x89PNG\r\n\x1A\n")) {
+            $i = 8;
+            while ($i + 8 <= $n) {
+                $len = unpack('N', $b, $i)[1];
+                $t = substr($b, $i + 4, 4);
+                if ($t === 'IDAT' || $t === 'IEND' || $i + 12 + $len > $n) {
+                    return null; // eXIf, IDAT'tan önce gelmeli
+                }
+                if ($t === 'eXIf') {
+                    return substr($b, $i + 8, $len);
+                }
+                $i += 12 + $len;
+            }
+            return null;
+        }
+        if ($type === 'image/webp' && $n >= 12 && str_starts_with($b, 'RIFF') && substr($b, 8, 4) === 'WEBP') {
+            $end = min($n, 8 + unpack('V', $b, 4)[1]);
+            $i = 12;
+            while ($i + 8 <= $end) {
+                $len = unpack('V', $b, $i + 4)[1];
+                if ($len > $end - $i - 8) {
+                    return null;
+                }
+                if (substr($b, $i, 4) === 'EXIF') {
+                    $d = substr($b, $i + 8, $len);
+                    return str_starts_with($d, "Exif\x00\x00") ? substr($d, 6) : $d;
+                }
+                $i += 8 + $len + ($len & 1);
+            }
+        }
+        return null;
+    }
+
     // ---------- yardımcılar ----------
 
     /** TIFF başlıklı EXIF verisinin ilk dizininde GPS göstergesi (0x8825) var mı? */

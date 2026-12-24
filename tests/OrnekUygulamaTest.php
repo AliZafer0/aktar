@@ -173,7 +173,13 @@ final class OrnekUygulamaTest extends TestCase
         self::assertSame('nokta.png', json_decode($liste, true)[0]['ad']);
         [$durum, $bas, $icerik] = self::istek('GET', "/dosya/$id");
         self::assertSame(200, $durum);
-        self::assertSame(self::PNG, $icerik);
+        if (extension_loaded('gd')) {
+            // görsel aşaması dosyayı yeniden kodladı: aynı görsel, başka baytlar
+            self::assertSame([1, 1], array_slice((array) getimagesizefromstring($icerik), 0, 2));
+            self::assertStringContainsString('yeniden kodlandı', (string) ($kabul[0]['notes']['görsel'] ?? ''));
+        } else {
+            self::assertSame(self::PNG, $icerik);
+        }
         self::assertSame('image/png', $bas['content-type']);
         self::assertSame('nosniff', $bas['x-content-type-options']);
         self::assertStringContainsString('sandbox', $bas['content-security-policy']);

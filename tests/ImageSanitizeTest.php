@@ -203,7 +203,7 @@ final class ImageSanitizeTest extends TestCase
 
     public function testOptionsAreValidated(): void
     {
-        foreach ([['jpeg_quality' => 0], ['png_level' => 10], ['animated' => 'hepsi'], ['kalite' => 80], ['webp_quality' => '90']] as $bad) {
+        foreach ([['jpeg_quality' => 0], ['png_level' => 10], ['animated' => 'hepsi'], ['kalite' => 80], ['webp_quality' => '90'], ['max_pixels' => 0], ['max_side' => '9'], ['orient' => 1]] as $bad) {
             try {
                 new ImageSanitizer($bad);
                 self::fail(json_encode($bad));
@@ -213,6 +213,129 @@ final class ImageSanitizeTest extends TestCase
         }
         $this->expectException(ConfigurationException::class);
         (new ImageSanitizer())->reencode('x', 'image/svg+xml');
+    }
+
+    // ---------- yön ----------
+
+    /** Yön etiketli EXIF gövdesi. */
+    private static function tiffOrient(int $o, bool $bigEndian = false): string
+    {
+        $p16 = $bigEndian ? 'n' : 'v';
+        $p32 = $bigEndian ? 'N' : 'V';
+        return ($bigEndian ? 'MM' : 'II') . pack($p16, 42) . pack($p32, 8)
+            . pack($p16, 1) . pack($p16, 0x0112) . pack($p16, 3) . pack($p32, 1) . pack($p16, $o) . "\x00\x00"
+            . pack($p32, 0);
+    }
+
+    /** 4×3 görsel: her pikselin rengi konumunu kodlar (kırmızı = x, yeşil = y). */
+    private static function grid(): \GdImage
+    {
+        $im = imagecreatetruecolor(4, 3);
+        for ($y = 0; $y < 3; $y++) {
+            for ($x = 0; $x < 4; $x++) {
+                imagesetpixel($im, $x, $y, imagecolorallocate($im, $x * 80, $y * 100, 0));
+            }
+        }
+        return $im;
+    }
+
+    /** EXIF tanımına göre: görüntülenen (x, y) pikselinin kaynaktaki yeri. */
+    private static function source(int $o, int $x, int $y): array
+    {
+        [$w, $h] = [4, 3];
+        return match ($o) {
+            1 => [$x, $y],
+            2 => [$w - 1 - $x, $y],
+            3 => [$w - 1 - $x, $h - 1 - $y],
+            4 => [$x, $h - 1 - $y],
+            5 => [$y, $x],
+            6 => [$y, $h - 1 - $x],
+            7 => [$w - 1 - $y, $h - 1 - $x],
+            8 => [$w - 1 - $y, $x],
+        };
+    }
+
+    public function testExifOrientationIsAppliedToPixels(): void
+    {
+        $png = self::gd('imagepng', self::grid());
+        $ihdrEnd = 8 + 25;
+        foreach (range(1, 8) as $o) {
+            // PNG kayıpsız: eXIf IHDR'den hemen sonra
+            $src = substr($png, 0, $ihdrEnd) . self::chunk('eXIf', self::tiffOrient($o, $o % 2 === 0)) . substr($png, $ihdrEnd);
+            self::assertSame($o, MetaScan::orientation($src, 'image/png'));
+            $r = (new ImageSanitizer())->reencode($src, 'image/png');
+            self::assertSame($o, $r['orientation']);
+            $im = imagecreatefromstring($r['bytes']);
+            $swap = $o >= 5;
+            self::assertSame($swap ? [3, 4] : [4, 3], [imagesx($im), imagesy($im)], "yön $o boyut");
+            for ($y = 0; $y < imagesy($im); $y++) {
+                for ($x = 0; $x < imagesx($im); $x++) {
+                    [$sx, $sy] = self::source($o, $x, $y);
+                    $c = imagecolorsforindex($im, imagecolorat($im, $x, $y));
+                    self::assertSame([$sx * 80, $sy * 100], [$c['red'], $c['green']], "yön $o, ($x, $y)");
+                }
+            }
+        }
+    }
+
+    public function testJpegAndWebpOrientationAndOptOut(): void
+    {
+        $j = self::gd('imagejpeg', self::canvas(40, 30), 90);
+        $jpg = "\xFF\xD8" . self::seg(0xE1, "Exif\x00\x00" . self::tiffOrient(6)) . substr($j, 2);
+        self::assertSame(6, MetaScan::orientation($jpg, 'image/jpeg'));
+        $r = (new ImageSanitizer())->reencode($jpg, 'image/jpeg');
+        self::assertSame([30, 40], [$r['width'], $r['height']], 'dik fotoğraf dik kalır');
+        $r = (new ImageSanitizer(['orient' => false]))->reencode($jpg, 'image/jpeg');
+        self::assertSame([40, 30, 1], [$r['width'], $r['height'], $r['orientation']]);
+
+        $w = self::gd('imagewebp', self::canvas(40, 30), 80);
+        $exif = 'EXIF' . pack('V', 26) . self::tiffOrient(8);
+        $vp8x = 'VP8X' . pack('V', 10) . chr(0x08) . "\x00\x00\x00" . substr(pack('V', 39), 0, 3) . substr(pack('V', 29), 0, 3);
+        $body = 'WEBP' . $vp8x . substr($w, 12) . $exif;
+        $webp = 'RIFF' . pack('V', strlen($body)) . $body;
+        self::assertSame(8, MetaScan::orientation($webp, 'image/webp'));
+        self::assertSame([30, 40], array_slice(array_values((new ImageSanitizer())->reencode($webp, 'image/webp')), 1, 2));
+        self::assertSame(1, MetaScan::orientation(self::dirtyJpeg(), 'image/jpeg'), 'yön etiketi yoksa 1');
+        self::assertSame(1, MetaScan::orientation("\xFF\xD8" . self::seg(0xE1, "Exif\x00\x00" . substr(self::tiffOrient(6), 0, 12)), 'image/jpeg'), 'kesik EXIF');
+    }
+
+    // ---------- piksel bombası ----------
+
+    /** Geçerli başlıklı ama dev boyutlu PNG: IHDR 50 000 × 50 000, tek satırlık veri. */
+    private static function bombPng(int $w = 50_000, int $h = 50_000): string
+    {
+        $ihdr = pack('NN', $w, $h) . "\x08\x02\x00\x00\x00";
+        $idat = gzcompress(str_repeat("\x00", 1 + 3 * min($w, 64)));
+        return "\x89PNG\r\n\x1A\n" . self::chunk('IHDR', $ihdr) . self::chunk('IDAT', $idat) . self::chunk('IEND', '');
+    }
+
+    public function testPixelBombIsRejectedBeforeDecoding(): void
+    {
+        $bomb = self::bombPng();
+        self::assertLessThan(2000, strlen($bomb));
+        $before = memory_get_peak_usage();
+        $e = $this->assertRejected(fn () => (new ImageSanitizer())->reencode($bomb, 'image/png', 'bomba.png'), RejectedException::IMAGE_TOO_LARGE);
+        self::assertLessThan(8 * 1024 * 1024, memory_get_peak_usage() - $before, 'çözülmeden reddedilir');
+        self::assertStringContainsString('50000 × 50000', $e->getMessage());
+        self::assertSame(422, Reasons::describe(RejectedException::IMAGE_TOO_LARGE)['http']);
+
+        // tek kenar sınırı
+        $this->assertRejected(fn () => (new ImageSanitizer(['max_side' => 1000]))->reencode(self::bombPng(1200, 2), 'image/png'), RejectedException::IMAGE_TOO_LARGE);
+        $this->assertRejected(fn () => (new ImageSanitizer(['max_pixels' => 1000]))->reencode(self::gd('imagepng', self::canvas()), 'image/png'), RejectedException::IMAGE_TOO_LARGE);
+        self::assertSame(40, (new ImageSanitizer(['max_pixels' => 1200]))->reencode(self::gd('imagepng', self::canvas()), 'image/png')['width'], 'sınırda geçer');
+    }
+
+    public function testMemoryLimitIsRespected(): void
+    {
+        $old = ini_get('memory_limit');
+        // şu anki kullanımın biraz üstü: 4000 × 4000 (64 MB) sığmaz
+        ini_set('memory_limit', (string) (memory_get_usage(true) + 24 * 1024 * 1024));
+        try {
+            $e = $this->assertRejected(fn () => (new ImageSanitizer())->reencode(self::bombPng(4000, 4000), 'image/png'), RejectedException::IMAGE_TOO_LARGE);
+            self::assertMatchesRegularExpression('/boş \d+ MB/', $e->detail);
+        } finally {
+            ini_set('memory_limit', $old);
+        }
     }
 
     // ---------- hatta ----------

@@ -39,6 +39,9 @@ Bu dosya [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) düzenini, 
 - Görsel temizleme `Aktar\Pipeline\ImageStage` (aşama adı `görsel`, `ext-gd` gerekir): JPEG, PNG, GIF, WebP, BMP ve AVIF dosyaları `Aktar\Sanitize\ImageSanitizer` ile aynı biçimde yeniden kodlanır. Atılan meta veri (konum, EXIF, XMP, IPTC, renk profili, yorum, metin parçaları, zaman damgası, uygulama verisi, sona eklenmiş veri) dosyanın notuna Türkçe yazılır. Ayarlar: `jpeg_quality`, `webp_quality`, `avif_quality`, `png_level`, `animated` (`first_frame` | `reject`); bilinmeyen ya da aralık dışı ayar `ConfigurationException` verir. Sunucunun GD'si türü yazamıyorsa da `ConfigurationException`.
 - `Aktar\Sanitize\MetaScan`: JPEG bölütlerini, PNG ve WebP parçalarını, GIF uzantılarını okuyarak meta veriyi, kare sayısını ve bozuk yapıyı bulur; görseli çözmez.
 - Yeni ret nedenleri: `image_unreadable` (422, görsel açılamadı) ve `image_animated` (415, hareketli görsel).
+- Görsel yön düzeltme: EXIF yön etiketi (JPEG APP1, PNG `eXIf`, WebP `EXIF`) yeniden kodlamadan önce piksellere uygulanır (8 yönün hepsi: döndürme ve aynalama). `MetaScan::orientation()`, sonuçta `orientation`, notta "yön düzeltildi: …". Ayar: `orient` (varsayılan açık).
+- Piksel bombası sınırı: en × boy görsel çözülmeden başlıktan okunur. `max_pixels` (varsayılan 40 milyon), `max_side` (16 384) ya da `memory_limit`ten kalan bellek aşılırsa `image_too_large` (422) ile reddedilir; mesaj görselin boyutunu ve alınabilecek en büyük boyutu söyler.
+- Örnek uygulama, GD kuruluysa görsel aşamasını kullanır.
 - `Inspection::replaceContent()` ve `Quarantine::replace()`: aşama karantinadaki içeriği değiştirebilir; yeni dosya aynı denetimlerle yazılır, eskisi silinir, sonuçtaki kimlik/boyut/özet yenilenir. Reddedilen dosyanın güncel hâli karantinadan silinir.
 
 ### Güvenlik

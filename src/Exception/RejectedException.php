@@ -29,6 +29,8 @@ final class RejectedException extends \RuntimeException implements AktarExceptio
     public const IMAGE_UNREADABLE = 'image_unreadable';
     /** Hareketli görsel ve ayar ya da biçim bunu kabul etmiyor. */
     public const IMAGE_ANIMATED = 'image_animated';
+    /** Görselin en × boyu sınırı ya da sunucunun açabileceği belleği aşıyor (piksel bombası). */
+    public const IMAGE_TOO_LARGE = 'image_too_large';
     /** Kullanıcının elinde olmayan sunucu sorunu (geçici dizin yok, diske yazılamadı…); ayrıntı `detail`'de. */
     public const SERVER_ERROR = 'server_error';
 
