@@ -1,0 +1,15 @@
+:root { color-scheme: light dark; }
+body { margin: 0; font: 16px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif; background: Canvas; color: CanvasText; }
+main { max-width: 640px; margin: 0 auto; padding: 32px 20px 64px; }
+h1 { margin: 0 0 4px; font-size: 1.6rem; }
+h2 { margin: 32px 0 10px; font-size: 1.1rem; }
+.aciklama { margin: 0 0 18px; opacity: 0.75; }
+.hata { padding: 10px 12px; border-left: 3px solid #b3261e; background: color-mix(in srgb, #b3261e 10%, Canvas); }
+
+.dosyalar { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.dosyalar li { display: grid; grid-template-columns: 48px 1fr; grid-template-areas: 'simge ad' 'simge bilgi'; column-gap: 12px; align-items: center; padding: 8px; border: 1px solid color-mix(in srgb, CanvasText 15%, transparent); border-radius: 8px; }
+.dosyalar img, .dosyalar .simge { grid-area: simge; width: 48px; height: 48px; border-radius: 6px; object-fit: cover; }
+.dosyalar .simge { display: grid; place-items: center; font: 600 0.7rem ui-monospace, monospace; background: color-mix(in srgb, CanvasText 8%, transparent); }
+.dosyalar a { grid-area: ad; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dosyalar small { grid-area: bilgi; opacity: 0.7; }
+.dosyalar .bos { display: block; opacity: 0.7; border-style: dashed; }

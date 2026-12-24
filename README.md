@@ -215,6 +215,18 @@ sürükle-bırak arayüz → yükleme → karantina → denetim → temizleme �
 
     Gönderimdeki dosya satırındaki × ile iptal edilir; gönderim sürerken **Yükle** düğmesi **Durdur** olur ve süren bütün istekleri keser (sıradakiler bekler, yeniden **Yükle** ile devam edilir). Bağlantı kopması, zaman aşımı ve 408/429/500/502/503/504 gibi geçici hatalarda dosya kendiliğinden iki kez daha gönderilir: 1 ve 3 saniye sonra, sunucu `Retry-After` verdiyse o kadar sonra (en çok 30 saniye). Olmazsa, iptal edildiyse ya da sunucu `server_error` döndürdüyse satırda **Yeniden dene** çıkar. İçerik yüzünden reddedilen dosyada (imza, uzantı, boyut) bu düğme çıkmaz; aynı dosya aynı nedenle yine reddedilir.
   - Renk, köşe ve boşluk `--aktar-*` değişkenleridir. Açık ve koyu tema `prefers-color-scheme` ile gelir, `data-tema="koyu"` ya da `"acik"` ile zorlanır. Klavye odağı görünür; azaltılmış hareket, yüksek karşıtlık ve zorunlu renk kipleri desteklenir.
+- **Örnek uygulama:** [`examples/basit/`](examples/basit/) baştan sona çalışan tek sayfalık bir yükleme sitesidir: alan, karantina, denetim hattı, JSON Lines kaydı, hedefe taşıma ve yüklenenlerin listesi.
+
+  ```bash
+  composer install
+  php -d upload_max_filesize=5M -d post_max_size=13M \
+      -S 127.0.0.1:8080 -t examples/basit/public examples/basit/public/index.php
+  ```
+
+  - `ayarlar.php` bütün yazılabilir dizinleri web kökünün dışına, `examples/basit/var/` altına koyar (`karantina/`, `dosyalar/`, `kayit.jsonl`, `liste.json`). `AKTAR_ORNEK_VAR` ile başka bir dizin verilebilir.
+  - `public/index.php` tek giriş noktasıdır: oturum ve CSRF belirteci, `POST /yukle` (JSON ya da HTML yanıt), `GET /liste` ve `GET /dosya/{kimlik}`. Kabul edilen dosya kimliğiyle `dosyalar/` dizinine taşınır, adı ve türü kilitli bir `liste.json`'a yazılır. Dosyalar betik çalıştırılamayacak biçimde sunulur: `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`, görsel olmayanlar `attachment`.
+  - `-d` seçenekleri php.ini sınırlarını ayarlardaki 5 MB'a çeker. Verilmezse alan, PHP'nin varsayılanı olan 2 MB'ı gösterir; alanda yazan sunucunun gerçekten kabul ettiğidir.
+  - `tests/OrnekUygulamaTest.php` örneği `php -S` ile geçici bir dizinde başlatıp gerçek HTTP istekleriyle sınar: CSRF'siz gönderim, kısmi kabul, ret nedenleri, kayıt satırları, liste ve dosyanın güvenli başlıklarla geri okunması.
 - **Sunucu ayarları:** Yükleme dizininde PHP'nin çalışmaması için Apache ve Nginx örnek yapılandırmaları birlikte gelecek.
 
 ## Yapı
@@ -235,7 +247,7 @@ aktar/
 │  ├─ Inspect/      uzantı, boyut ve imza (hazır), antivirüs denetimleri
 │  ├─ Sanitize/     tür başına temizleyiciler
 │  └─ Import/       hedefe taşıma ve kayıt
-├─ examples/        çalışan küçük bir örnek uygulama
+├─ examples/basit/  çalışan küçük bir örnek uygulama (php -S ile)
 ├─ ops/             Apache ve Nginx örnek yapılandırmaları
 └─ tests/           PHPUnit
 ```
