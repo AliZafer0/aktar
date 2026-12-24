@@ -189,6 +189,22 @@ sürükle-bırak arayüz → yükleme → karantina → denetim → temizleme �
   - IP adresi kısaltılarak yazılır: IPv4'ün son baytı, IPv6'nın /48'den sonrası sıfırlanır (KVKK'da veri en aza indirme). `process($girdiler, context: ['user' => $id])` ile her satıra kendi alanlarını eklersin.
   - Satır enjeksiyonu olmaz: istemci adındaki satır sonu ve denetim karakterleri JSON'da kaçırılır, geçersiz UTF-8 yerine U+FFFD yazılır.
   - Kayıt yazılamazsa (disk dolu, izin) yükleme bozulmaz: sorun PHP'nin hata günlüğüne bir kez yazılır, `lastError()` ile okunur. Yanlış kurulum ise hemen `ConfigurationException` atar: göreli yol, olmayan dizin, web kökünün içindeki dosya, çalıştırılabilir dosya izni.
+- **Sürükle-bırak alanı:** `Aktar\Ui\Dropzone` alanın HTML'ini ayarlardan üretir, görünümü `frontend/aktar.css` verir.
+
+  ```php
+  echo Dropzone::render($config, [
+      'action' => '/yukle',
+      'field'  => 'dosyalar',                                   // birden çok dosyada "dosyalar[]"
+      'csrf'   => ['name' => '_token', 'value' => $belirtec],
+      'report' => $rapor ?? null,                               // önceki gönderimin sonucu
+  ]);
+  ```
+
+  - JavaScript olmadan da çalışır. Gerçek `<input type="file">` alanın tamamını saydam olarak kaplar; dosya alanın neresine bırakılırsa tarayıcı onu bu girdiye koyar. Tıklamak ya da `Enter`/`Boşluk` dosya seçiciyi açar. Seçim yapılınca alan görünümü değişir (girdi `required`, CSS `:valid` durumuna bakar).
+  - `accept`, ipucu metni ("JPG, PDF ve PNG · dosya başına en çok 8 MB · en çok 5 dosya") ve betiğin önceden uygulayacağı `data-*` sınırları aynı `Config`'ten gelir. Dosya sınırı php.ini'deki `upload_max_filesize` ve `post_max_size` ile, toplam sınır `post_max_size` ile kısılır; yani alanda yazan, sunucunun gerçekten kabul ettiğidir.
+  - `report` verilirse sunucuda dosya başına sonuç listesi ve özet (`role="status"` ya da `alert`) çizilir. İstemciden gelen adlar ve bütün metinler kaçırılır.
+  - Betik için satır şablonu (`<template>`): ad, boyut, `<progress>` ilerleme çubuğu, not ve 44 piksellik "Kaldır" düğmesi. Durumlar `data-durum` ile: alan `bos`/`surukleniyor`/`yukleniyor`/`tamam`/`kismen`/`hata`, satır `bekliyor`/`yukleniyor`/`tamam`/`reddedildi`/`iptal`.
+  - Renk, köşe ve boşluk `--aktar-*` değişkenleridir. Açık ve koyu tema `prefers-color-scheme` ile gelir, `data-tema="koyu"` ya da `"acik"` ile zorlanır. Klavye odağı görünür; azaltılmış hareket, yüksek karşıtlık ve zorunlu renk kipleri desteklenir.
 - **Sunucu ayarları:** Yükleme dizininde PHP'nin çalışmaması için Apache ve Nginx örnek yapılandırmaları birlikte gelecek.
 
 ## Yapı
@@ -197,7 +213,7 @@ Planlanan dosya yapısı:
 
 ```text
 aktar/
-├─ frontend/        sürükle-bırak bileşeni (HTML, CSS, JS modülleri)
+├─ frontend/        sürükle-bırak bileşeni: aktar.css (hazır), aktar.js
 ├─ src/             PHP 8.2+ kitaplığı
 │  ├─ Config.php    ayarlar ve değiştirilemez güvenlik kuralları
 │  ├─ Support/      bayt büyüklükleri, yol çözümleme
@@ -205,6 +221,7 @@ aktar/
 │  ├─ Pipeline/     denetim hattı, aşamalar, sonuç ve rapor
 │  ├─ Log/          kayıt arayüzü, JSON Lines günlüğü, PSR-3 köprüsü, IP kısaltma
 │  ├─ Upload/       karantina, $_FILES düzleştirme
+│  ├─ Ui/           sürükle-bırak alanının HTML'i (Dropzone)
 │  ├─ Inspect/      uzantı, boyut ve imza (hazır), antivirüs denetimleri
 │  ├─ Sanitize/     tür başına temizleyiciler
 │  └─ Import/       hedefe taşıma ve kayıt
@@ -236,7 +253,7 @@ Yol haritası:
 - [x] Çift uzantı ve çok kimlikli dosya testleri
 - [x] Denetim hattı ve ret nedenleri
 - [x] Kayıt arayüzü ve JSON günlük
-- [ ] Sürükle-bırak arayüz ve ilerleme
+- [ ] Sürükle-bırak arayüz ve ilerleme (HTML ve CSS hazır; betik sırada)
 - [ ] Görsel temizleme (meta veri atma, yeniden kodlama)
 - [ ] ClamAV entegrasyonu
 - [ ] HTML ve PDF denetimi

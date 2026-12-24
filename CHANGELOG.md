@@ -32,6 +32,7 @@ Bu dosya [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) düzenini, 
 - Kayıt arayüzü `Aktar\Log\Logger` ve olay nesnesi `Event` (`file.accepted`, `file.rejected`, `request.rejected`; `info`/`warning`/`error`). `Pipeline::withLogger()` her sonucu süresiyle, istek kimliğiyle ve kısaltılmış IP ile yazar; `process(..., context: [...])` ek alan kabul eder. Raporun `toArray()` çıktısında `request` kimliği.
 - `JsonLinesLogger`: tek satırda bir JSON nesnesi, kilit dosyasıyla eş zamanlı yazma, boyuta göre döndürme (`keep` kadar eski dosya), `0640` izin. Yazılamazsa yüklemeyi bozmaz (`lastError()`); yanlış kurulumda `ConfigurationException`.
 - `PsrBridge` (psr/log bağımlılığı olmadan PSR-3 kayıtçılarına iletme), `MemoryLogger`, `NullLogger`, `Anonymize::ip()` (IPv4 /24, IPv6 /48).
+- Sürükle-bırak alanı: `Aktar\Ui\Dropzone::render()` ve `frontend/aktar.css`. JavaScript olmadan çalışır (alanı kaplayan gerçek dosya girdisi, `:valid` ile seçim görünümü, düz multipart form). `accept`, ipucu metni ve `data-*` sınırları `Config` ve php.ini'den gelir. Önceki gönderimin raporu verilirse dosya başına sonuçlar ve özet çizilir; her metin kaçırılır. Betik için satır şablonu, `<progress>` ilerleme çubuğu, durum sınıfları, açık/koyu tema, klavye odağı, azaltılmış hareket ve zorunlu renk kipi. Testi: `DropzoneTest`.
 
 ### Güvenlik
 
