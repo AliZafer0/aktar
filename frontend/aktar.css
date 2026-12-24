@@ -170,14 +170,15 @@
   }
 }
 
-/* JavaScript'siz seçim: girdi "required", dosya seçilince :valid olur. */
-.aktar-alan:has(.aktar-girdi:valid) {
+/* JavaScript'siz seçim: girdi "required", dosya seçilince :valid olur. Betik bağlanınca ([data-js])
+   dosyalar listede durur, bu görünüm kapanır. */
+.aktar:not([data-js]) .aktar-alan:has(.aktar-girdi:valid) {
   border-style: solid;
   border-color: var(--aktar-vurgu);
   background: var(--aktar-vurgu-zemin);
 }
 
-.aktar-alan:has(.aktar-girdi:valid) .aktar-secildi {
+.aktar:not([data-js]) .aktar-alan:has(.aktar-girdi:valid) .aktar-secildi {
   display: block;
   color: var(--aktar-yazi);
 }
@@ -221,6 +222,15 @@
   border-radius: calc(var(--aktar-kose) - 4px);
   border-inline-start: 4px solid currentColor;
   font-weight: 500;
+}
+
+.aktar-ozet[hidden] {
+  display: none;
+}
+
+.aktar-ozet[data-durum="suruyor"] {
+  color: var(--aktar-vurgu);
+  background: var(--aktar-vurgu-zemin);
 }
 
 .aktar-ozet[data-durum="tamam"] {
@@ -327,6 +337,10 @@
   border: 0;
   border-radius: 50%;
   cursor: pointer;
+}
+
+.aktar-satir[data-durum="yukleniyor"] .aktar-kaldir {
+  visibility: hidden; /* gönderimdeki dosya bu adımda kaldırılamaz */
 }
 
 .aktar-kaldir:hover {

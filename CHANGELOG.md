@@ -33,6 +33,7 @@ Bu dosya [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) düzenini, 
 - `JsonLinesLogger`: tek satırda bir JSON nesnesi, kilit dosyasıyla eş zamanlı yazma, boyuta göre döndürme (`keep` kadar eski dosya), `0640` izin. Yazılamazsa yüklemeyi bozmaz (`lastError()`); yanlış kurulumda `ConfigurationException`.
 - `PsrBridge` (psr/log bağımlılığı olmadan PSR-3 kayıtçılarına iletme), `MemoryLogger`, `NullLogger`, `Anonymize::ip()` (IPv4 /24, IPv6 /48).
 - Sürükle-bırak alanı: `Aktar\Ui\Dropzone::render()` ve `frontend/aktar.css`. JavaScript olmadan çalışır (alanı kaplayan gerçek dosya girdisi, `:valid` ile seçim görünümü, düz multipart form). `accept`, ipucu metni ve `data-*` sınırları `Config` ve php.ini'den gelir. Önceki gönderimin raporu verilirse dosya başına sonuçlar ve özet çizilir; her metin kaçırılır. Betik için satır şablonu, `<progress>` ilerleme çubuğu, durum sınıfları, açık/koyu tema, klavye odağı, azaltılmış hareket ve zorunlu renk kipi. Testi: `DropzoneTest`.
+- Sürükle-bırak betiği `frontend/aktar.js`: çoklu dosya, seçimler arasında biriken liste, tarayıcıda ön denetim (uzantı, boyut, adet, toplam; `frontend/kurallar.js`), dosya başına ayrı istek (aynı anda 2) ve yüzdeli ilerleme çubuğu, gövde gidince belirsiz "Denetleniyor…" durumu, JSON rapordan satır sonucu ve özet, `aktar:dosya` / `aktar:bitti` olayları. Alan dışına bırakılan dosya sayfayı terk ettirmez. Kurallar Node testleriyle (`frontend/test/`) sınanır; CI'a Node işi eklendi.
 
 ### Güvenlik
 

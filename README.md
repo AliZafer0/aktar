@@ -204,6 +204,14 @@ sürükle-bırak arayüz → yükleme → karantina → denetim → temizleme �
   - `accept`, ipucu metni ("JPG, PDF ve PNG · dosya başına en çok 8 MB · en çok 5 dosya") ve betiğin önceden uygulayacağı `data-*` sınırları aynı `Config`'ten gelir. Dosya sınırı php.ini'deki `upload_max_filesize` ve `post_max_size` ile, toplam sınır `post_max_size` ile kısılır; yani alanda yazan, sunucunun gerçekten kabul ettiğidir.
   - `report` verilirse sunucuda dosya başına sonuç listesi ve özet (`role="status"` ya da `alert`) çizilir. İstemciden gelen adlar ve bütün metinler kaçırılır.
   - Betik için satır şablonu (`<template>`): ad, boyut, `<progress>` ilerleme çubuğu, not ve 44 piksellik "Kaldır" düğmesi. Durumlar `data-durum` ile: alan `bos`/`surukleniyor`/`yukleniyor`/`tamam`/`kismen`/`hata`, satır `bekliyor`/`yukleniyor`/`tamam`/`reddedildi`/`iptal`.
+  - Betik `frontend/aktar.js` (bağımlılıksız ES modülü) sayfadaki her `[data-aktar]` alanı kendiliğinden bağlar:
+
+    ```html
+    <link rel="stylesheet" href="/aktar/aktar.css">
+    <script type="module" src="/aktar/aktar.js"></script>
+    ```
+
+    Seçilen ya da bırakılan dosyalar listeye eklenir; birkaç seçimde birikir. Uzantı, boyut, adet ve toplam sınırı tarayıcıda önceden denetlenir, takılan dosya nedeniyle birlikte gösterilir ve gönderilmez (`frontend/kurallar.js`, sunucunun mesajlarıyla aynı dilde). Asıl karar yine sunucudadır. **Yükle** ile her dosya kendi isteğinde gönderilir (aynı anda en çok 2) ve satırında yüzdeli ilerleme çubuğu dolar; gövde gidince çubuk belirsize döner ("Denetleniyor…"), çünkü karantina ve imza denetimi sunucuda sürüyor. Sunucu `Accept: application/json` isteğine `Report::toArray()` döndürür (yukarıdaki hat örneği); sonuç satıra, genel durum özete yazılır. Formdaki öteki alanlar (CSRF belirteci gibi) her istekle gider. Bitince `aktar:dosya` ve `aktar:bitti` olayları yayılır.
   - Renk, köşe ve boşluk `--aktar-*` değişkenleridir. Açık ve koyu tema `prefers-color-scheme` ile gelir, `data-tema="koyu"` ya da `"acik"` ile zorlanır. Klavye odağı görünür; azaltılmış hareket, yüksek karşıtlık ve zorunlu renk kipleri desteklenir.
 - **Sunucu ayarları:** Yükleme dizininde PHP'nin çalışmaması için Apache ve Nginx örnek yapılandırmaları birlikte gelecek.
 
@@ -213,7 +221,7 @@ Planlanan dosya yapısı:
 
 ```text
 aktar/
-├─ frontend/        sürükle-bırak bileşeni: aktar.css (hazır), aktar.js
+├─ frontend/        sürükle-bırak bileşeni: aktar.css, aktar.js, kurallar.js (saf, node:test ile sınanır)
 ├─ src/             PHP 8.2+ kitaplığı
 │  ├─ Config.php    ayarlar ve değiştirilemez güvenlik kuralları
 │  ├─ Support/      bayt büyüklükleri, yol çözümleme
@@ -238,6 +246,7 @@ cd aktar
 composer install
 composer test      # PHPUnit
 composer lint      # php -l
+node --test frontend/test/*.test.js   # tarayıcı kuralları (Node 20+)
 ```
 
 Testler her gönderimde GitHub Actions'ta PHP 8.2, 8.3 ve 8.4 ile çalışır.
@@ -253,7 +262,8 @@ Yol haritası:
 - [x] Çift uzantı ve çok kimlikli dosya testleri
 - [x] Denetim hattı ve ret nedenleri
 - [x] Kayıt arayüzü ve JSON günlük
-- [ ] Sürükle-bırak arayüz ve ilerleme (HTML ve CSS hazır; betik sırada)
+- [x] Sürükle-bırak arayüz: çoklu dosya ve ilerleme çubuğu
+- [ ] İptal ve yeniden deneme
 - [ ] Görsel temizleme (meta veri atma, yeniden kodlama)
 - [ ] ClamAV entegrasyonu
 - [ ] HTML ve PDF denetimi

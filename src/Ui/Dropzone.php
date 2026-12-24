@@ -20,7 +20,7 @@ use Aktar\Support\Bytes;
  * - Form normal bir multipart POST'tur. Sunucu raporu `report` seçeneğiyle verilirse dosya başına sonuç
  *   listesi sunucuda çizilir.
  *
- * Betik (frontend/aktar.js, sonraki adım) aynı işaretlemeyi ele alır: data-durum ile sürükleme görünümü,
+ * Betik (frontend/aktar.js) aynı işaretlemeyi ele alır: data-durum ile sürükleme görünümü,
  * <template> ile satır başına ilerleme çubuğu. Sınırlar data-* olarak yazılır, betik sunucuyla aynı
  * kuralları önceden uygular; ama son söz her zaman sunucudadır.
  *
