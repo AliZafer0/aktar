@@ -147,6 +147,23 @@ sürükle-bırak arayüz → yükleme → karantina → denetim → temizleme �
   - Sunucu kaynaklı hatalarda kullanıcıya teknik ayrıntı gösterilmez; ayrıntı `detail` alanındadır ve günlüğe yazılmalıdır.
   - `post_max_size` aşılınca PHP gövdeyi hiç okumaz ve hata kodu da vermez: `$_POST` ile `$_FILES` boş gelir. `checkPostOverflow()` bunu `CONTENT_LENGTH`'ten tanır.
   - `checkBatch()` bir istekteki dosya sayısını (`max_files`) ve toplam boyutu (`max_total_size`) denetler. Boş dosya (`empty`) da reddedilir.
+- **Denetim hattı:** `Aktar\Pipeline\Pipeline` bütün adımları sırayla çalıştırır ve her dosya için ayrı bir sonuç döner. Bir dosyanın reddi ötekileri durdurmaz; reddedilen dosya karantinadan silinir.
+
+  ```php
+  use Aktar\Pipeline\Pipeline;
+
+  $report = (new Pipeline($config))->handleRequest('dosya', $_FILES, $_SERVER, $_POST);
+
+  foreach ($report->logLines() as $line) {
+      error_log($line);                    // ayrıntı yalnız günlüğe
+  }
+  http_response_code($report->httpStatus());
+  echo json_encode($report->toArray(), JSON_UNESCAPED_UNICODE);   // yol, özet, ayrıntı içermez
+  ```
+
+  Aşamalar ucuzdan pahalıya: istek (gövde, sayı, toplam) → `yükleme` → `ad` → `boyut` → `karantina` → `imza` → `withStage()` ile eklenenler. Eklenen aşama `Aktar\Pipeline\Stage` arayüzünü uygular; `RejectedException` atarak reddeder ya da `notes`'a not düşer. Beklenmedik bir hata dosyayı `server_error` ile reddeder; `ConfigurationException` ise yutulmaz.
+
+  Rapor durumu `accepted`, `partial` ya da `rejected`tir. HTTP kodu, kullanıcının düzeltebileceği nedeni sunucu hatasından önce söyler (biri uzantı, biri sunucu hatasıyla düşerse 415). Ret nedenlerinin tamamı `Aktar\Reasons::ALL` kataloğundadır (HTTP kodu, kısa başlık, kullanıcı düzeltebilir mi).
 - **Sunucu ayarları:** Yükleme dizininde PHP'nin çalışmaması için Apache ve Nginx örnek yapılandırmaları birlikte gelecek.
 
 ## Yapı
@@ -159,7 +176,9 @@ aktar/
 ├─ src/             PHP 8.2+ kitaplığı
 │  ├─ Config.php    ayarlar ve değiştirilemez güvenlik kuralları
 │  ├─ Support/      bayt büyüklükleri, yol çözümleme
-│  ├─ Upload/       karantina (Quarantine, QuarantinedFile)
+│  ├─ Reasons.php   ret nedenleri kataloğu
+│  ├─ Pipeline/     denetim hattı, aşamalar, sonuç ve rapor
+│  ├─ Upload/       karantina, $_FILES düzleştirme
 │  ├─ Inspect/      uzantı, boyut ve imza (hazır), antivirüs denetimleri
 │  ├─ Sanitize/     tür başına temizleyiciler
 │  └─ Import/       hedefe taşıma ve kayıt
@@ -189,6 +208,7 @@ Yol haritası:
 - [x] Boyut sınırı ve PHP yükleme hatalarının çevrilmesi
 - [x] İmza denetimi
 - [x] Çift uzantı ve çok kimlikli dosya testleri
+- [x] Denetim hattı ve ret nedenleri
 - [ ] Sürükle-bırak arayüz ve ilerleme
 - [ ] Görsel temizleme (meta veri atma, yeniden kodlama)
 - [ ] ClamAV entegrasyonu

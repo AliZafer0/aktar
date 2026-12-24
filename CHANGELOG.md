@@ -24,6 +24,11 @@ Bu dosya [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) düzenini, 
 - Saldırı derlemi `tests/SaldiriTest.php`: çift uzantılı adlar, ad hileleri (NUL, `%00`, `;`, `::$DATA`, bölünmez boşluk, sağdan sola işaret, tam genişlik nokta) ve çok kimlikli dosyalar ad ve içerik denetiminden art arda geçirilir; zararsız karşı örnekler de denenir.
 - PHPUnit 11 testleri ve GitHub Actions: PHP 8.2, 8.3 ve 8.4 ile doğrulama, sözdizimi denetimi ve testler.
 
+- Denetim hattı `Aktar\Pipeline\Pipeline`: `handleRequest($alan, $_FILES, $_SERVER, $_POST)` ve `process(list<Entry>)`. Aşamalar `yükleme → ad → boyut → karantina → imza`, ardından `withStage()` ile eklenenler (değişmez kopya döner). Karantinadan sonra gerçek boyut yeniden denetlenir. Reddedilen dosya karantinadan silinir; beklenmedik hata `server_error`, yapılandırma hatası yeniden atılır.
+- `Aktar\Upload\UploadedFiles::from()`: tekli, çoklu (`dosya[]`) ve iç içe `$_FILES` alanlarını `Entry` listesine düzleştirir; boş yuvaları ve biçimi bozuk alanları atar.
+- `Aktar\Pipeline\Result` ve `Report`: dosya başına sonuç, `accepted|partial|rejected` durumu, kullanıcının düzeltebileceği nedeni öne alan HTTP kodu, istemciye güvenli `toArray()` ve denetim karakterlerinden arındırılmış `logLines()`.
+- Ret nedenleri kataloğu `Aktar\Reasons::ALL`: her neden için HTTP kodu, kısa başlık, kullanıcı düzeltebilir mi, istek düzeyinde mi. Katalogda olmayan neden (eklenen aşamalardan) için genel başlık.
+
 ### Güvenlik
 
 - Çok kimlikli dosyalar: imza denetimi artık her dosyayı (yalnız metinleri değil) baştan sona `<?php` ve `__halt_compiler` için tarar. Gerçek bir GIF/JPEG/PNG/PDF başlığının ardına ya da içine gizlenmiş PHP `signature_executable` ile reddedilir. Metinlerde ayrıca `<?=` aranır. Bilinen sınır: ikili dosyalarda kısa etiket (`<?=`) aranmaz (rastlantısal eşleşme çok sık olur); onu görsellerin yeniden kodlanması kapatacak.
