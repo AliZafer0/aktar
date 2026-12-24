@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Aktar\Pipeline;
 
+use Aktar\Upload\Quarantine;
 use Aktar\Upload\QuarantinedFile;
 
 /**
@@ -19,9 +20,25 @@ final class Inspection
     public array $notes = [];
 
     public function __construct(
-        public readonly QuarantinedFile $file,
+        /** Karantinadaki dosya. Aşamalar doğrudan yazmaz; içeriği değiştiren aşama replaceContent() çağırır. */
+        public QuarantinedFile $file,
         /** Extension::check'ten geçmiş, küçük harfli uzantı. */
         public readonly string $extension,
+        private readonly ?Quarantine $quarantine = null,
     ) {
+    }
+
+    /**
+     * Dosyanın içeriğini değiştirir (ör. yeniden kodlanmış görsel). Yeni içerik karantinaya yeni bir dosya
+     * olarak, aynı güvenlik denetimleri ve boyut sınırıyla yazılır; eskisi silinir. Kimlik, boyut ve özet yenilenir.
+     *
+     * @throws \Aktar\Exception\QuarantineException
+     */
+    public function replaceContent(string $bytes): void
+    {
+        if ($this->quarantine === null) {
+            throw new \LogicException('Bu denetimin karantinası yok; içerik değiştirilemez.');
+        }
+        $this->file = $this->quarantine->replace($this->file, $bytes);
     }
 }

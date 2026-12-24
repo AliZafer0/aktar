@@ -41,7 +41,21 @@ sürükle-bırak arayüz → yükleme → karantina → denetim → temizleme �
 
 - **İmza denetimi:** Dosya türü uzantıya değil içeriğe göre belirlenir (`finfo`). Uzantısıyla çelişen dosya reddedilir; örneğin `.jpg` adlı bir PHP betiği içeri giremez.
 - **Antivirüs:** ClamAV, `clamd` soketi üzerinden çağrılır. Kurulu değilse bu adım atlanır ve kayda yazılır.
-- **Görseller:** Yeniden kodlanır. Böylece dosyanın içine gizlenmiş fazladan veri (hem görsel hem betik gibi davranan dosyalar, gömülü kod) atılmış olur.
+- **Görseller:** `ImageStage` aşaması JPEG, PNG, GIF, WebP, BMP ve AVIF dosyalarını GD ile çözüp aynı biçimde yeniden kodlar ve karantinadaki içeriğin yerine yazar (`ext-gd` gerekir). Çıktıda yalnız pikseller kalır: EXIF (konum dahil), XMP, IPTC, renk profili, yorumlar, PNG metin ve zaman parçaları ve dosyanın sonuna eklenmiş her şey atılır. Saydamlık ve boyutlar korunur.
+
+  ```php
+  use Aktar\Pipeline\ImageStage;
+
+  $hat = (new Pipeline($config))->withStage(new ImageStage([
+      'jpeg_quality' => 90,          // 1–100 (WebP: webp_quality 90, AVIF: avif_quality 70)
+      'png_level'    => 6,           // 0–9, kayıpsız
+      'animated'     => 'first_frame', // hareketli GIF/PNG: ilk kare ya da 'reject'
+  ]));
+  ```
+
+  Ne atıldığı dosyanın notuna yazılır (`notes['görsel']`: "Görsel yeniden kodlandı; atılanlar: konum (GPS), EXIF …"); dosyanın kimliği, boyutu ve SHA-256 özeti yeni içeriğe göre yenilenir. Çıktı yeniden taranır, meta veri kalırsa dosya alınmaz. Çözülemeyen görsel `image_unreadable` (422), kabul edilmeyen hareketli görsel `image_animated` (415) ile reddedilir; GD hareketli WebP okuyamadığından o her zaman reddedilir. Meta veriyi yalnız görmek için `Aktar\Sanitize\MetaScan::scan($baytlar, $tur)` kullanılabilir.
+
+  Henüz yapılmayanlar: EXIF yönü (döndürülmüş telefon fotoğrafı yan görünür) ve piksel bombası sınırı (küçük dosyada dev boyutlu görsel). İkisi gelene kadar aşamayı herkese açık yüklemelerde kullanma.
 - **Yapılandırma:** Bütün ayarlar değişmez bir `Aktar\Config` nesnesinde toplanır. Nesne kurulurken her alan denetlenir; hatalı bir ayar sessizce düzeltilmez, `ConfigurationException` atılır. Böylece kurulum hatası ilk yüklemede değil, uygulama açılırken görünür.
 
   ```php
@@ -161,7 +175,7 @@ sürükle-bırak arayüz → yükleme → karantina → denetim → temizleme �
   echo json_encode($report->toArray(), JSON_UNESCAPED_UNICODE);   // yol, özet, ayrıntı içermez
   ```
 
-  Aşamalar ucuzdan pahalıya: istek (gövde, sayı, toplam) → `yükleme` → `ad` → `boyut` → `karantina` → `imza` → `withStage()` ile eklenenler. Eklenen aşama `Aktar\Pipeline\Stage` arayüzünü uygular; `RejectedException` atarak reddeder ya da `notes`'a not düşer. Beklenmedik bir hata dosyayı `server_error` ile reddeder; `ConfigurationException` ise yutulmaz.
+  Aşamalar ucuzdan pahalıya: istek (gövde, sayı, toplam) → `yükleme` → `ad` → `boyut` → `karantina` → `imza` → `withStage()` ile eklenenler (ör. `görsel`). İçeriği değiştiren aşama `$inspection->replaceContent($baytlar)` çağırır: yeni içerik karantinaya aynı denetimlerle yazılır, eskisi silinir. Eklenen aşama `Aktar\Pipeline\Stage` arayüzünü uygular; `RejectedException` atarak reddeder ya da `notes`'a not düşer. Beklenmedik bir hata dosyayı `server_error` ile reddeder; `ConfigurationException` ise yutulmaz.
 
   Rapor durumu `accepted`, `partial` ya da `rejected`tir. HTTP kodu, kullanıcının düzeltebileceği nedeni sunucu hatasından önce söyler (biri uzantı, biri sunucu hatasıyla düşerse 415). Ret nedenlerinin tamamı `Aktar\Reasons::ALL` kataloğundadır (HTTP kodu, kısa başlık, kullanıcı düzeltebilir mi).
 - **Kayıt (günlük):** Hat her sonucu `Aktar\Log\Logger` arayüzüne bir olay olarak yazar. Kitaplık başka pakete bağımlı değildir; hazır kayıtçılar:

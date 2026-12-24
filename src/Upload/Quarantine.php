@@ -137,6 +137,29 @@ final class Quarantine
         return new QuarantinedFile($id, $path, $size, $hash, ClientName::clean($clientName), new \DateTimeImmutable());
     }
 
+    /**
+     * Karantinadaki dosyanın içeriğini değiştirir: yeni içerik yeni bir kimlikle (storeStream'in bütün
+     * denetimleriyle) yazılır, sonra eski dosya silinir. İstemci adı korunur.
+     *
+     * @throws QuarantineException
+     */
+    public function replace(QuarantinedFile $old, string $bytes): QuarantinedFile
+    {
+        $in = fopen('php://memory', 'w+b');
+        if ($in === false) {
+            throw new QuarantineException('bellek akışı açılamadı', QuarantineException::WRITE_FAILED);
+        }
+        try {
+            fwrite($in, $bytes);
+            rewind($in);
+            $new = $this->storeStream($in, $old->clientName);
+        } finally {
+            fclose($in);
+        }
+        $this->remove($old->id);
+        return $new;
+    }
+
     /** Kimliğin karantinadaki yolu. Dosyanın var olup olmadığına bakmaz. @throws QuarantineException */
     public function path(string $id): string
     {

@@ -173,6 +173,7 @@ final class Pipeline
         $name = ClientName::clean($entry->clientName);
         $stage = 'yükleme';
         $stored = null;
+        $inspection = null;
         try {
             Size::checkUploadError($this->config, $entry->error, $name, $ini);
             $stage = 'ad';
@@ -183,27 +184,27 @@ final class Pipeline
             $stored = $this->store($entry, $name);
             $stage = 'boyut';
             Size::checkFile($this->config, $stored->size, $name, $ini); // bildirilen değil, yazılan boyut
-            $inspection = new Inspection($stored, $extension);
+            $inspection = new Inspection($stored, $extension, $this->quarantine);
             foreach ($this->stages as $s) {
                 $stage = $s->name();
                 $s->inspect($inspection);
             }
             return Result::accepted($inspection);
         } catch (RejectedException $e) {
-            $this->discard($stored);
+            $this->discard($inspection?->file ?? $stored); // içerik değiştiyse güncel dosya
             return Result::rejected($name, $e->reason, $e->getMessage(), $stage, $e->detail);
         } catch (QuarantineException $e) {
-            $this->discard($stored);
+            $this->discard($inspection?->file ?? $stored); // içerik değiştiyse güncel dosya
             if ($e->getCode() === QuarantineException::TOO_LARGE) {
                 $max = \Aktar\Support\Bytes::format($this->config->effectiveMaxFileSize($ini));
                 return Result::rejected($name, RejectedException::TOO_LARGE, "Dosya çok büyük. En çok $max olabilir.", $stage, $e->getMessage());
             }
             return Result::rejected($name, RejectedException::SERVER_ERROR, 'Sunucu dosyayı şu an alamıyor. Biraz sonra yeniden dene.', $stage, $e->getMessage());
         } catch (ConfigurationException $e) {
-            $this->discard($stored);
+            $this->discard($inspection?->file ?? $stored); // içerik değiştiyse güncel dosya
             throw $e;
         } catch (\Throwable $e) {
-            $this->discard($stored);
+            $this->discard($inspection?->file ?? $stored); // içerik değiştiyse güncel dosya
             return Result::rejected($name, RejectedException::SERVER_ERROR, 'Sunucu dosyayı şu an denetleyemiyor. Biraz sonra yeniden dene.', $stage, $e::class . ': ' . $e->getMessage());
         }
     }

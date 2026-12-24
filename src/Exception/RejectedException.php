@@ -25,6 +25,10 @@ final class RejectedException extends \RuntimeException implements AktarExceptio
     public const SIGNATURE_MISMATCH = 'signature_mismatch';
     /** İçerik çalıştırılabilir: program, betik ya da metin içinde PHP etiketi. */
     public const SIGNATURE_EXECUTABLE = 'signature_executable';
+    /** Görsel çözülemedi (bozuk ya da GD'nin okuyamadığı bir alt biçim). */
+    public const IMAGE_UNREADABLE = 'image_unreadable';
+    /** Hareketli görsel ve ayar ya da biçim bunu kabul etmiyor. */
+    public const IMAGE_ANIMATED = 'image_animated';
     /** Kullanıcının elinde olmayan sunucu sorunu (geçici dizin yok, diske yazılamadı…); ayrıntı `detail`'de. */
     public const SERVER_ERROR = 'server_error';
 
