@@ -281,7 +281,35 @@
   grid-template-areas:
     "tur ad boyut kaldir"
     "tur cubuk cubuk kaldir"
-    "tur not not kaldir";
+    "tur not yeniden kaldir";
+}
+
+.aktar-yeniden {
+  grid-area: yeniden;
+  justify-self: end;
+  min-block-size: 2rem;
+  padding: 0 0.75rem;
+  font: inherit;
+  font-size: 0.85em;
+  font-weight: 600;
+  color: var(--aktar-vurgu);
+  background: var(--aktar-zemin);
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.aktar-yeniden[hidden] {
+  display: none;
+}
+
+.aktar-yeniden:hover {
+  background: var(--aktar-vurgu-zemin);
+}
+
+.aktar-yeniden:focus-visible {
+  outline: 3px solid var(--aktar-vurgu);
+  outline-offset: 2px;
 }
 
 .aktar-tur {
@@ -337,10 +365,6 @@
   border: 0;
   border-radius: 50%;
   cursor: pointer;
-}
-
-.aktar-satir[data-durum="yukleniyor"] .aktar-kaldir {
-  visibility: hidden; /* gönderimdeki dosya bu adımda kaldırılamaz */
 }
 
 .aktar-kaldir:hover {
@@ -482,6 +506,12 @@
 .aktar-gonder:focus-visible {
   outline: 3px solid var(--aktar-vurgu);
   outline-offset: 3px;
+}
+
+.aktar-gonder[data-kip="durdur"] {
+  color: var(--aktar-hata);
+  background: var(--aktar-zemin);
+  box-shadow: inset 0 0 0 2px currentColor;
 }
 
 .aktar-gonder:disabled {

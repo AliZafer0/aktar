@@ -12,12 +12,17 @@
  * ilerleme çubuğu. Gövde gidince çubuk belirsize döner: sunucu karantina ve imza denetimini yapıyor.
  * Sunucu Report::toArray biçiminde JSON döner (istek "Accept: application/json" taşır).
  *
+ * Gönderimdeki dosya satırındaki × ile iptal edilir; "Durdur" hepsini keser, sıradakiler bekler.
+ * Bağlantı ve sunucu yükü gibi geçici hatalarda dosya kendiliğinden yeniden gönderilir (1, 3 sn sonra;
+ * sunucu Retry-After verdiyse o kadar). Olmazsa, ya da iptal edildiyse satırda "Yeniden dene" çıkar.
+ * İçerik yüzünden reddedilen dosya yeniden denenmez: aynı nedenle yine reddedilir.
+ *
  * Olaylar (kapsayıcıda, kabarcıklanır):
  *   aktar:dosya   bir dosya bitti   detail: {ad, durum: 'tamam'|'reddedildi', not, kimlik?}
  *   aktar:bitti   kuyruk boşaldı    detail: {tamam, reddedildi}
  */
 
-import { boyutYaz, denetle, ozet, sinirlar, yanitOku } from './kurallar.js';
+import { bekleme, boyutYaz, denetle, OTOMATIK_DENEME, ozet, sinirlar, yanitOku } from './kurallar.js';
 
 const AYNI_ANDA = 2;
 
@@ -38,6 +43,7 @@ export function bagla(kok) {
   /** @type {{dosya: File, satir: HTMLLIElement, durum: string, xhr?: XMLHttpRequest}[]} */
   const kuyruk = [];
   let suren = 0;
+  let durdu = false; // "Durdur"dan sonra yeni gönderim başlamaz, ta ki yeniden "Yükle"ye basılana dek
 
   // Dosyalar artık kuyrukta tutulur; girdi yalnız seçici olarak kalır.
   girdi.required = false;
@@ -79,7 +85,8 @@ export function bagla(kok) {
       satir.dataset.durum = oge.durum;
       const kaldir = satir.querySelector('.aktar-kaldir');
       kaldir.setAttribute('aria-label', `${dosya.name} dosyasını kaldır`);
-      kaldir.addEventListener('click', () => cikar(oge));
+      kaldir.addEventListener('click', () => (oge.durum === 'yukleniyor' ? iptalEt(oge) : cikar(oge)));
+      satir.querySelector('.aktar-yeniden')?.addEventListener('click', () => yenidenDene(oge));
       kuyruk.push(oge);
       liste.append(satir);
     }
@@ -88,7 +95,6 @@ export function bagla(kok) {
   }
 
   function cikar(oge) {
-    if (oge.durum === 'yukleniyor') return; // gönderimdeki dosyayı iptal etmek ayrı bir adım
     const i = kuyruk.indexOf(oge);
     const sonraki = oge.satir.nextElementSibling?.querySelector('.aktar-kaldir') ?? oge.satir.previousElementSibling?.querySelector('.aktar-kaldir');
     if (i >= 0) kuyruk.splice(i, 1);
@@ -102,6 +108,49 @@ export function bagla(kok) {
     oge.satir.querySelector('.aktar-not').textContent = metin;
   }
 
+  /** Satırın durumu; × düğmesinin anlamı ve "Yeniden dene" buna göre değişir. */
+  function durumYaz(oge, durum, { tekrar = false } = {}) {
+    oge.durum = durum;
+    oge.satir.dataset.durum = durum;
+    const kaldir = oge.satir.querySelector('.aktar-kaldir');
+    kaldir.setAttribute('aria-label', durum === 'yukleniyor' ? `${oge.dosya.name} yüklemesini iptal et` : `${oge.dosya.name} dosyasını kaldır`);
+    kaldir.title = durum === 'yukleniyor' ? 'İptal et' : 'Kaldır';
+    const yeniden = oge.satir.querySelector('.aktar-yeniden');
+    if (yeniden) {
+      yeniden.hidden = !(durum === 'iptal' || (durum === 'reddedildi' && tekrar));
+      yeniden.setAttribute('aria-label', `${oge.dosya.name} dosyasını yeniden gönder`);
+    }
+  }
+
+  /** Gönderimi keser: istek iptal edilir, bekleyen yeniden deneme kalkar. */
+  function iptalEt(oge, { siradakiler = true } = {}) {
+    if (oge.durum !== 'yukleniyor') return;
+    clearTimeout(oge.zaman);
+    const xhr = oge.xhr;
+    oge.xhr = null; // abort olayı bitir()'i çağırmasın
+    xhr?.abort();
+    durumYaz(oge, 'iptal');
+    notYaz(oge, 'İptal edildi');
+    suren -= 1;
+    oge.satir.querySelector('.aktar-yeniden')?.focus();
+    if (siradakiler) baslat();
+  }
+
+  function yenidenDene(oge) {
+    if (oge.durum !== 'iptal' && oge.durum !== 'reddedildi') return;
+    oge.deneme = 0;
+    durumYaz(oge, 'bekliyor');
+    notYaz(oge, 'Sırada');
+    durdu = false;
+    baslat();
+  }
+
+  function durdur() {
+    durdu = true;
+    for (const k of kuyruk) if (k.durum === 'yukleniyor') iptalEt(k, { siradakiler: false });
+    baslat(); // yeni gönderim başlatmaz; yalnız özeti yeniler ve aktar:bitti olayını yollar
+  }
+
   function yenile() {
     const sayim = { toplam: 0, tamam: 0, reddedildi: 0, suruyor: 0, bekliyor: 0 };
     for (const k of kuyruk) {
@@ -113,12 +162,13 @@ export function bagla(kok) {
       else sayim.bekliyor += 1;
     }
     if (gonder) {
-      gonder.disabled = sayim.bekliyor === 0 || suren > 0;
-      gonder.textContent = sayim.bekliyor > 1 ? `${sayim.bekliyor} dosyayı yükle` : 'Yükle';
+      gonder.disabled = suren === 0 && sayim.bekliyor === 0;
+      gonder.textContent = suren > 0 ? 'Durdur' : sayim.bekliyor > 1 ? `${sayim.bekliyor} dosyayı yükle` : 'Yükle';
+      gonder.dataset.kip = suren > 0 ? 'durdur' : 'yukle';
     }
     const basladi = sayim.tamam + sayim.suruyor > 0 || kuyruk.some((k) => k.gonderildi);
     if (basladi) {
-      ozetP.textContent = ozet({ ...sayim, suruyor: sayim.suruyor + sayim.bekliyor * (suren > 0 ? 1 : 0) });
+      ozetP.textContent = ozet({ ...sayim, suruyor: sayim.suruyor + sayim.bekliyor * (suren > 0 && !durdu ? 1 : 0) });
       ozetP.dataset.durum = sayim.suruyor || suren ? 'suruyor' : sayim.reddedildi === 0 ? 'tamam' : sayim.tamam === 0 ? 'hata' : 'kismen';
       ozetP.hidden = false;
     }
@@ -126,7 +176,7 @@ export function bagla(kok) {
   }
 
   function baslat() {
-    while (suren < AYNI_ANDA) {
+    while (!durdu && suren < AYNI_ANDA) {
       const oge = kuyruk.find((k) => k.durum === 'bekliyor');
       if (!oge) break;
       yukle(oge);
@@ -139,11 +189,11 @@ export function bagla(kok) {
     }
   }
 
-  function yukle(oge) {
-    suren += 1;
-    oge.durum = 'yukleniyor';
+  function yukle(oge, yeniden = false) {
+    if (!yeniden) suren += 1; // kendiliğinden yeniden denemede yer zaten tutuluyor
+    oge.deneme = yeniden ? oge.deneme + 1 : 0;
     oge.gonderildi = true;
-    oge.satir.dataset.durum = 'yukleniyor';
+    durumYaz(oge, 'yukleniyor');
     const cubuk = oge.satir.querySelector('.aktar-ilerleme');
     cubuk.value = 0;
     cubuk.setAttribute('aria-label', `${oge.dosya.name} yükleniyor`);
@@ -169,9 +219,17 @@ export function bagla(kok) {
       notYaz(oge, 'Denetleniyor…');
     });
     const bitir = () => {
+      if (oge.xhr !== xhr) return; // iptal edildi
+      oge.xhr = null;
       const sonuc = yanitOku(xhr.status, xhr.responseText);
-      oge.durum = sonuc.durum;
-      oge.satir.dataset.durum = sonuc.durum;
+      if (sonuc.gecici && oge.deneme < OTOMATIK_DENEME) {
+        const ms = bekleme(oge.deneme + 1, xhr.getResponseHeader('Retry-After'));
+        cubuk.removeAttribute('value');
+        notYaz(oge, `${sonuc.not} ${Math.round(ms / 1000)} sn sonra yeniden denenecek (${oge.deneme + 2}/${OTOMATIK_DENEME + 1}).`);
+        oge.zaman = setTimeout(() => yukle(oge, true), ms);
+        return;
+      }
+      durumYaz(oge, sonuc.durum, sonuc);
       notYaz(oge, sonuc.not);
       suren -= 1;
       kok.dispatchEvent(new CustomEvent('aktar:dosya', { bubbles: true, detail: { ad: oge.dosya.name, ...sonuc } }));
@@ -218,13 +276,15 @@ export function bagla(kok) {
   // ---- Gönderme ----
   const yukleBaslat = (e) => {
     e?.preventDefault();
+    if (suren > 0) return durdur();
+    durdu = false;
     if (kuyruk.some((k) => k.durum === 'bekliyor')) baslat();
   };
   if (form) form.addEventListener('submit', yukleBaslat);
   else gonder?.addEventListener('click', yukleBaslat);
 
   yenile();
-  kok.aktar = { ekle, baslat, kuyruk };
+  kok.aktar = { ekle, baslat, durdur, iptalEt, yenidenDene, kuyruk };
   return kok.aktar;
 }
 

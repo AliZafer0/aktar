@@ -203,7 +203,7 @@ sürükle-bırak arayüz → yükleme → karantina → denetim → temizleme �
   - JavaScript olmadan da çalışır. Gerçek `<input type="file">` alanın tamamını saydam olarak kaplar; dosya alanın neresine bırakılırsa tarayıcı onu bu girdiye koyar. Tıklamak ya da `Enter`/`Boşluk` dosya seçiciyi açar. Seçim yapılınca alan görünümü değişir (girdi `required`, CSS `:valid` durumuna bakar).
   - `accept`, ipucu metni ("JPG, PDF ve PNG · dosya başına en çok 8 MB · en çok 5 dosya") ve betiğin önceden uygulayacağı `data-*` sınırları aynı `Config`'ten gelir. Dosya sınırı php.ini'deki `upload_max_filesize` ve `post_max_size` ile, toplam sınır `post_max_size` ile kısılır; yani alanda yazan, sunucunun gerçekten kabul ettiğidir.
   - `report` verilirse sunucuda dosya başına sonuç listesi ve özet (`role="status"` ya da `alert`) çizilir. İstemciden gelen adlar ve bütün metinler kaçırılır.
-  - Betik için satır şablonu (`<template>`): ad, boyut, `<progress>` ilerleme çubuğu, not ve 44 piksellik "Kaldır" düğmesi. Durumlar `data-durum` ile: alan `bos`/`surukleniyor`/`yukleniyor`/`tamam`/`kismen`/`hata`, satır `bekliyor`/`yukleniyor`/`tamam`/`reddedildi`/`iptal`.
+  - Betik için satır şablonu (`<template>`): ad, boyut, `<progress>` ilerleme çubuğu, not, "Yeniden dene" ve 44 piksellik "Kaldır" düğmesi. Durumlar `data-durum` ile: alan `bos`/`surukleniyor`/`yukleniyor`/`tamam`/`kismen`/`hata`, satır `bekliyor`/`yukleniyor`/`tamam`/`reddedildi`/`iptal`.
   - Betik `frontend/aktar.js` (bağımlılıksız ES modülü) sayfadaki her `[data-aktar]` alanı kendiliğinden bağlar:
 
     ```html
@@ -212,6 +212,8 @@ sürükle-bırak arayüz → yükleme → karantina → denetim → temizleme �
     ```
 
     Seçilen ya da bırakılan dosyalar listeye eklenir; birkaç seçimde birikir. Uzantı, boyut, adet ve toplam sınırı tarayıcıda önceden denetlenir, takılan dosya nedeniyle birlikte gösterilir ve gönderilmez (`frontend/kurallar.js`, sunucunun mesajlarıyla aynı dilde). Asıl karar yine sunucudadır. **Yükle** ile her dosya kendi isteğinde gönderilir (aynı anda en çok 2) ve satırında yüzdeli ilerleme çubuğu dolar; gövde gidince çubuk belirsize döner ("Denetleniyor…"), çünkü karantina ve imza denetimi sunucuda sürüyor. Sunucu `Accept: application/json` isteğine `Report::toArray()` döndürür (yukarıdaki hat örneği); sonuç satıra, genel durum özete yazılır. Formdaki öteki alanlar (CSRF belirteci gibi) her istekle gider. Bitince `aktar:dosya` ve `aktar:bitti` olayları yayılır.
+
+    Gönderimdeki dosya satırındaki × ile iptal edilir; gönderim sürerken **Yükle** düğmesi **Durdur** olur ve süren bütün istekleri keser (sıradakiler bekler, yeniden **Yükle** ile devam edilir). Bağlantı kopması, zaman aşımı ve 408/429/500/502/503/504 gibi geçici hatalarda dosya kendiliğinden iki kez daha gönderilir: 1 ve 3 saniye sonra, sunucu `Retry-After` verdiyse o kadar sonra (en çok 30 saniye). Olmazsa, iptal edildiyse ya da sunucu `server_error` döndürdüyse satırda **Yeniden dene** çıkar. İçerik yüzünden reddedilen dosyada (imza, uzantı, boyut) bu düğme çıkmaz; aynı dosya aynı nedenle yine reddedilir.
   - Renk, köşe ve boşluk `--aktar-*` değişkenleridir. Açık ve koyu tema `prefers-color-scheme` ile gelir, `data-tema="koyu"` ya da `"acik"` ile zorlanır. Klavye odağı görünür; azaltılmış hareket, yüksek karşıtlık ve zorunlu renk kipleri desteklenir.
 - **Sunucu ayarları:** Yükleme dizininde PHP'nin çalışmaması için Apache ve Nginx örnek yapılandırmaları birlikte gelecek.
 
@@ -263,7 +265,7 @@ Yol haritası:
 - [x] Denetim hattı ve ret nedenleri
 - [x] Kayıt arayüzü ve JSON günlük
 - [x] Sürükle-bırak arayüz: çoklu dosya ve ilerleme çubuğu
-- [ ] İptal ve yeniden deneme
+- [x] İptal ve yeniden deneme
 - [ ] Görsel temizleme (meta veri atma, yeniden kodlama)
 - [ ] ClamAV entegrasyonu
 - [ ] HTML ve PDF denetimi

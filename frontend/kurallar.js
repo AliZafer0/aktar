@@ -96,11 +96,21 @@ export function denetle(dosyalar, mevcut, s) {
   });
 }
 
+/** Geçici sayılan durum kodları: bağlantı kopması, zaman aşımı, sunucu yükü, vekil hataları. */
+const GECICI = new Set([0, 408, 429, 500, 502, 503, 504]);
+
+/** Kendiliğinden yeniden deneme sayısı (ilk denemeden sonra). */
+export const OTOMATIK_DENEME = 2;
+
 /**
  * Sunucunun JSON yanıtını (Report::toArray) tek dosyanın sonucuna çevirir.
  * Yanıt beklenen biçimde değilse genel bir hata döner; sunucunun HTML hata sayfası gösterilmez.
  *
- * @returns {{durum: 'tamam'|'reddedildi', not: string, kimlik?: string}}
+ * gecici: aynı dosya biraz sonra yeniden gönderilirse geçebilir (bağlantı, yük); kendiliğinden yeniden denenir.
+ * tekrar: kullanıcıya "Yeniden dene" sunulur. İçerik yüzünden reddedilen dosyada ikisi de yanlıştır:
+ * aynı dosya aynı nedenle yine reddedilir.
+ *
+ * @returns {{durum: 'tamam'|'reddedildi', not: string, kimlik?: string, gecici: boolean, tekrar: boolean}}
  */
 export function yanitOku(status, govde) {
   let veri = null;
@@ -109,13 +119,29 @@ export function yanitOku(status, govde) {
   } catch {
     veri = null;
   }
+  const red = (not, gecici, tekrar = gecici) => ({ durum: 'reddedildi', not, gecici, tekrar });
   const dosya = veri && Array.isArray(veri.files) ? veri.files[0] : null;
-  if (dosya?.status === 'accepted') return { durum: 'tamam', not: 'Yüklendi', kimlik: dosya.id };
-  if (dosya?.status === 'rejected') return { durum: 'reddedildi', not: String(dosya.message ?? 'Dosya alınmadı.') };
-  if (veri && typeof veri.message === 'string' && veri.message) return { durum: 'reddedildi', not: veri.message };
-  if (status === 413) return { durum: 'reddedildi', not: 'Dosya sunucunun kabul ettiğinden büyük.' };
-  if (status === 0) return { durum: 'reddedildi', not: 'Bağlantı koptu.' };
-  return { durum: 'reddedildi', not: `Sunucu yanıt vermedi (${status}).` };
+  if (dosya?.status === 'accepted') return { durum: 'tamam', not: 'Yüklendi', kimlik: dosya.id, gecici: false, tekrar: false };
+  if (dosya?.status === 'rejected') {
+    // sunucu kendi hatasıyla düşürdüyse dosyada sorun yoktur: el ile yeniden denenebilir
+    return red(String(dosya.message ?? 'Dosya alınmadı.'), false, dosya.reason === 'server_error');
+  }
+  const gecici = GECICI.has(status);
+  if (veri && typeof veri.message === 'string' && veri.message) return red(veri.message, gecici);
+  if (status === 413) return red('Dosya sunucunun kabul ettiğinden büyük.', false);
+  if (status === 0) return red('Bağlantı koptu.', true);
+  if (status === 429) return red('Sunucu şu an çok istek alıyor.', true);
+  return red(`Sunucu yanıt vermedi (${status}).`, gecici, true);
+}
+
+/**
+ * Kendiliğinden yeniden denemeden önce beklenecek süre (ms). Sunucu Retry-After verdiyse o (en çok 30 sn),
+ * yoksa 1, 3, 9… saniye.
+ */
+export function bekleme(deneme, retryAfter = null) {
+  const sn = Number(retryAfter);
+  if (retryAfter !== null && retryAfter !== '' && Number.isFinite(sn) && sn >= 0) return Math.min(30, sn) * 1000;
+  return Math.min(30000, 1000 * 3 ** Math.max(0, deneme - 1));
 }
 
 /** Özet cümlesi; Aktar\Ui\Dropzone'un sunucuda yazdığıyla aynı kalıp. */

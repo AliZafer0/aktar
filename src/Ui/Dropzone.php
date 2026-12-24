@@ -176,7 +176,8 @@ final class Dropzone
             . sprintf('<span class="aktar-boyut">%s</span>', self::e($size))
             . ($template ? '<progress class="aktar-ilerleme" max="100" value="0"></progress>' : '')
             . sprintf('<span class="aktar-not">%s</span>', self::e($note))
-            . ($template ? '<button class="aktar-kaldir" type="button" aria-label="Kaldır"><span aria-hidden="true">×</span></button>' : '')
+            . ($template ? '<button class="aktar-yeniden" type="button" hidden>Yeniden dene</button>' : '')
+            . ($template ? '<button class="aktar-kaldir" type="button" aria-label="Kaldır" title="Kaldır"><span aria-hidden="true">×</span></button>' : '')
             . '</li>';
     }
 

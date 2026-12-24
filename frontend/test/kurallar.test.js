@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { boyutYaz, denetle, ozet, sinirlar, turListesi, uzanti, yanitOku } from '../kurallar.js';
+import { bekleme, boyutYaz, denetle, ozet, sinirlar, turListesi, uzanti, yanitOku } from '../kurallar.js';
 
 test('boyutYaz PHP Bytes::format ile aynı', () => {
   assert.equal(boyutYaz(0), '0 B');
@@ -57,10 +57,14 @@ test('yanitOku: Report::toArray biçimi ve bozuk yanıtlar', () => {
     durum: 'tamam',
     not: 'Yüklendi',
     kimlik: 'ab12',
+    gecici: false,
+    tekrar: false,
   });
-  assert.deepEqual(yanitOku(415, { files: [{ status: 'rejected', message: 'İçerik uyuşmuyor.' }] }), {
+  assert.deepEqual(yanitOku(415, { files: [{ status: 'rejected', reason: 'signature_mismatch', message: 'İçerik uyuşmuyor.' }] }), {
     durum: 'reddedildi',
     not: 'İçerik uyuşmuyor.',
+    gecici: false,
+    tekrar: false,
   });
   assert.equal(yanitOku(413, '{"status":"rejected","files":[],"reason":"total_too_large","message":"Toplam büyük."}').not, 'Toplam büyük.');
   assert.equal(yanitOku(413, '<html>413 Request Entity Too Large</html>').not, 'Dosya sunucunun kabul ettiğinden büyük.');
@@ -76,4 +80,22 @@ test('ozet', () => {
   assert.equal(ozet({ toplam: 4, tamam: 4, reddedildi: 0, suruyor: 0 }), '4 dosyanın hepsi yüklendi.');
   assert.equal(ozet({ toplam: 2, tamam: 0, reddedildi: 2, suruyor: 0 }), 'Dosyaların hiçbiri yüklenemedi.');
   assert.equal(ozet({ toplam: 6, tamam: 6 - 1, reddedildi: 1, suruyor: 0 }), '6 dosyadan 5 tanesi yüklendi; ötekilerin nedeni aşağıda.');
+});
+
+test('yanitOku: hangi hata yeniden denenir', () => {
+  const g = (st, b) => { const r = yanitOku(st, b); return [r.gecici, r.tekrar]; };
+  assert.deepEqual(g(0, ''), [true, true], 'bağlantı koptu');
+  assert.deepEqual(g(503, '<h1>bakım</h1>'), [true, true]);
+  assert.deepEqual(g(429, '{"message":"Yavaş"}'), [true, true]);
+  assert.deepEqual(g(500, '{"files":[{"status":"rejected","reason":"server_error","message":"Sunucu hatası"}]}'), [false, true], 'sunucu hatası: el ile');
+  assert.deepEqual(g(422, '{"files":[{"status":"rejected","reason":"signature_executable","message":"Kod var"}]}'), [false, false], 'içerik reddi: hayır');
+  assert.deepEqual(g(413, ''), [false, false]);
+  assert.deepEqual(g(404, ''), [false, true], 'beklenmedik durum: el ile');
+});
+
+test('bekleme: Retry-After ya da 1, 3, 9 sn; en çok 30 sn', () => {
+  assert.deepEqual([1, 2, 3, 5].map((d) => bekleme(d)), [1000, 3000, 9000, 30000]);
+  assert.equal(bekleme(1, '4'), 4000);
+  assert.equal(bekleme(1, '120'), 30000);
+  assert.equal(bekleme(2, 'x'), 3000, 'tarih biçimli Retry-After yok sayılır');
 });

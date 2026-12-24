@@ -185,7 +185,7 @@ final class DropzoneTest extends TestCase
         foreach (['surukleniyor', 'yukleniyor', 'tamam', 'kismen', 'hata', 'bekliyor', 'reddedildi', 'iptal'] as $state) {
             $this->assertStringContainsString('data-durum="' . $state . '"', $css, $state);
         }
-        foreach (['aktar-alan', 'aktar-girdi', 'aktar-baslik', 'aktar-ipucu', 'aktar-secildi', 'aktar-birak', 'aktar-liste', 'aktar-satir', 'aktar-ad', 'aktar-boyut', 'aktar-not', 'aktar-ilerleme', 'aktar-kaldir', 'aktar-ozet', 'aktar-gonder'] as $class) {
+        foreach (['aktar-alan', 'aktar-girdi', 'aktar-baslik', 'aktar-ipucu', 'aktar-secildi', 'aktar-birak', 'aktar-liste', 'aktar-satir', 'aktar-ad', 'aktar-boyut', 'aktar-not', 'aktar-ilerleme', 'aktar-kaldir', 'aktar-yeniden', 'aktar-ozet', 'aktar-gonder'] as $class) {
             $this->assertStringContainsString('.' . $class, $css, $class);
         }
         $this->assertStringContainsString('prefers-reduced-motion', $css);
