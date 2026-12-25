@@ -50,6 +50,9 @@ final class Signature
         'csv' => ['text/csv', 'text/plain', 'application/csv'],
         'json' => ['application/json', 'text/plain'],
         'xml' => ['text/xml', 'application/xml'],
+        // libmagic başında <html>, <!DOCTYPE> gibi bir işaret olmayan parçayı düz metin sayar
+        'html' => ['text/html', 'text/plain'],
+        'htm' => ['text/html', 'text/plain'],
         'zip' => ['application/zip'],
         'gz' => ['application/gzip', 'application/x-gzip'],
         'tar' => ['application/x-tar'],
@@ -74,7 +77,7 @@ final class Signature
     ];
 
     /** Baştan sona PHP etiketi aranan metin uzantıları. */
-    private const TEXT_EXTENSIONS = ['txt', 'md', 'csv', 'json', 'xml', 'svg'];
+    private const TEXT_EXTENSIONS = ['txt', 'md', 'csv', 'json', 'xml', 'svg', 'html', 'htm'];
 
     /** Mesajda gösterilen tür adları. */
     private const LABELS = [

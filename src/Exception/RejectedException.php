@@ -34,6 +34,10 @@ final class RejectedException extends \RuntimeException implements AktarExceptio
     /** Virüs tarayıcısı (ClamAV) dosyada zararlı yazılım imzası buldu. */
     public const MALWARE = 'malware';
     public const SCAN_TOO_LARGE = 'scan_too_large';
+    /** HTML belgesi ayrıştırılamadı ya da boyut, öğe sayısı veya derinlik sınırını aştı. */
+    public const HTML_UNREADABLE = 'html_unreadable';
+    /** HTML'de betik ya da etkin içerik var ve aşama bu durumda reddetmeye ayarlı. */
+    public const HTML_UNSAFE = 'html_unsafe';
     /** Kullanıcının elinde olmayan sunucu sorunu (geçici dizin yok, diske yazılamadı…); ayrıntı `detail`'de. */
     public const SERVER_ERROR = 'server_error';
 

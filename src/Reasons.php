@@ -33,6 +33,8 @@ final class Reasons
         RejectedException::IMAGE_ANIMATED => ['http' => 415, 'title' => 'Hareketli görsel', 'fix' => true, 'batch' => false],
         RejectedException::MALWARE => ['http' => 422, 'title' => 'Zararlı yazılım', 'fix' => false, 'batch' => false],
         RejectedException::SCAN_TOO_LARGE => ['http' => 413, 'title' => 'Taranamayacak kadar büyük', 'fix' => true, 'batch' => false],
+        RejectedException::HTML_UNREADABLE => ['http' => 422, 'title' => 'HTML okunamadı', 'fix' => true, 'batch' => false],
+        RejectedException::HTML_UNSAFE => ['http' => 422, 'title' => 'HTML\'de etkin içerik', 'fix' => true, 'batch' => false],
         RejectedException::SERVER_ERROR => ['http' => 500, 'title' => 'Sunucu hatası', 'fix' => false, 'batch' => false],
     ];
 

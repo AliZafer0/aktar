@@ -63,6 +63,40 @@ sürükle-bırak arayüz → yükleme → karantina → denetim → temizleme �
   **Yön:** Telefonlar fotoğrafı çoğu zaman yan kaydedip "90° döndürerek göster" diye bir EXIF etiketi (Orientation) ekler. EXIF atılınca bu bilgi de gider; bu yüzden yön (JPEG, PNG `eXIf`, WebP) önce piksellere uygulanır. Dik çekilmiş fotoğraf dik kalır, notta "yön düzeltildi: saat yönünde 90° döndürüldü" yazar. `'orient' => false` bunu kapatır. AVIF'in kendi döndürme kutuları (`irot`, `imir`) okunmaz.
 
   **Piksel bombası:** Birkaç KB'lık bir PNG, başlığında 50 000 × 50 000 piksel olduğunu söyleyebilir. GD onu açmaya kalkarsa piksel başına 4 bayttan 10 GB bellek ister. En ve boy, görsel çözülmeden önce başlıktan okunur (`getimagesizefromstring`). `max_pixels` ya da `max_side` aşılırsa dosya `image_too_large` (422) ile reddedilir. Ayrıca gereken bellek (döndürme gerekiyorsa iki katı) `memory_limit`ten kalanla karşılaştırılır; sığmayan görsel de aynı nedenle, sunucunun alabileceği en büyük boyut söylenerek reddedilir. 12 MP'lik bir telefon fotoğrafı için `memory_limit` en az 128M, 48 MP için 512M olmalı.
+- **HTML temizleme:** `HtmlStage` aşaması `.html`/`.htm` uzantılı ya da içeriği `text/html` olan dosyayı `Aktar\Sanitize\HtmlSanitizer` ile izin listesinden geçirir ve karantinadaki içeriğin yerine temiz bir belge yazar. Belge libxml ile ağaca ayrıştırılır, ama ağaç olduğu gibi kaydedilmez. Çıktıyı temizleyici kendisi yazar: yalnız izin verilen öğeler ve öznitelikler yazılır, bütün metin ve değerler kaçışlanır.
+
+  ```php
+  use Aktar\Pipeline\HtmlStage;
+
+  $hat = (new Pipeline($config))->withStage(new HtmlStage());                        // temizle, kabul et
+  $hat = (new Pipeline($config))->withStage(new HtmlStage(rejectDangerous: true));   // saldırı belirtisi varsa alma
+  $hat = (new Pipeline($config))->withStage(new HtmlStage(['images' => 'none', 'relative_urls' => true]));
+  ```
+
+  - **Öğeler:** Metin, başlık, liste, tablo, alıntı, kod, bağlantı, görsel, `details`/`summary` ve anlamsal bölümler (`HtmlSanitizer::ELEMENTS`). Tanınmayan öğe (`font`, `center`, `label`…) açılır, içeriği kalır. Bazı öğeler içerikleriyle birlikte atılır (`HtmlSanitizer::DROP`):
+    - betik ve ham metin bağlamı açanlar: `script`, `style`, `textarea`, `title`, `xmp`, `noscript`, `template`, `plaintext`;
+    - ad alanı değiştirenler: `svg`, `math`;
+    - gömülü içerik: `iframe`, `object`, `embed`, `audio`, `video`;
+    - formlar;
+    - `base`, `meta`, `link`.
+
+    Yorumlar ve işleme yönergeleri yazılmaz.
+  - **Öznitelikler:** Her öğede yalnız `title`, `lang`, `dir`; ötekiler öğe başına. Değerler biçime göre denetlenir: sayılar sayı, `dir` yalnız `ltr`/`rtl`/`auto`, `target` yalnız `_blank` olabilir. Hiçbir zaman yazılmayanlar:
+    - `on…` olay öznitelikleri ve `style`;
+    - `id`, `name`, `class`: sayfadaki nesneleri ezmesin (DOM clobbering), CSS ile veri sızdırılmasın.
+  - **Adresler:** `href`, `src`, `cite` için şemalar `http`, `https`, `mailto`, `tel` ve sayfa içi `#…`. Tarayıcılar adresteki sekme ve satır sonlarını yok sayar (`java⇥script:` çalışır); şema bu karakterler atılarak okunur, varlıklar (`&#106;`) çözülmüş hâliyle denetlenir. `//alan` `https://alan`'a çevrilir.
+    - Göreli adresler (`/yol`, `sayfa.html`) belgeyi sunan siteye gider, öntanımlı olarak atılır (`relative_urls`).
+    - Dış bağlantılara `rel="noopener noreferrer nofollow ugc"` eklenir.
+    - Görseller öntanımlı olarak yalnız gömülü raster (`data:image/png|jpeg|gif|webp;base64`) olabilir; dış görsel, belgeyi açanın IP adresini sızdırır ve izleme pikseli olabilir. `images: 'all'` dış görsellere izin verir, `'none'` görselleri kapatır. Kaynağı atılan görselin yerine alt metni kalır.
+  - **Belge:** Çıktı `<meta charset="utf-8">`, `no-referrer` ve bir güvenlik politikası meta etiketiyle başlayan tam bir HTML5 belgesidir. Politika betik, form, çerçeve ve dış kaynağı kapatır (`csp_meta`). Belgenin başlığı (`title`) korunur.
+    - Kodlama: Geçerli UTF-8 olduğu gibi okunur, belgedeki yanlış `<meta charset>` yok sayılır. UTF-8 olmayan belge bildirdiği kodlamadan çevrilir (`windows-1254`, `iso-8859-9`…). Bozuk baytlar `U+FFFD` olur.
+    - Denetim karakterleri ve yön değiştiren Unicode karakterleri atılır.
+  - **Sınırlar:** 5 MB, 200 000 düğüm, 256 iç içe düzey. Aşan belge `html_unreadable` (422) ile reddedilir.
+  - **Not ve ret:** Neyin atıldığı dosyanın notuna yazılır: "HTML temizlendi; atılanlar: 2 script öğesi, 1 olay özniteliği (on…), 1 javascript: adresi". `rejectDangerous` açıksa betik, olay özniteliği ya da tehlikeli adres taşıyan belge `html_unsafe` (422) ile hiç alınmaz.
+  - **Testler:** `tests/HtmlSanitizeTest.php` 52 saldırı vektörüyle çalışır: XSS, şema gizleme, mXSS (`noscript`, `math`/`style`, `svg`), `textarea`/`title` kaçışı, yorumlar, CDATA, ad alanlı öznitelikler, DOM ezme, yön değiştiriciler. Her çıktı yeniden ayrıştırılır; öğe, öznitelik ve adres izin listesinde olmalı. Temiz çıktı ikinci kez temizlenince değişmemeli; böylece ayrıştırıcılar arasında okuma farkı kalmaz.
+  - **Tarayıcı denemesi:** Aynı derlem ve 10 ek vektör Chromium'da güvenlik politikası etiketi olmadan açıldı. Temizlenmemiş hâllerin 31'i çalıştı, temizlenmişlerin hiçbiri çalışmadı.
+  - **Sınır:** HTML'i kullanıcıya göstereceksen yine `Content-Security-Policy: sandbox` ile ya da indirme (`attachment`) olarak sun. Örnek uygulama bunu yapar. Temizleyici HTML'i zararsızlaştırır, sunucunun yanıt başlıklarının yerini tutmaz.
+
 - **Virüs taraması:** `VirusStage` karantinadaki dosyayı ClamAV'ın artalan sürecine (clamd) soket üzerinden akış olarak taratır (`INSTREAM`). Dosyanın clamd'nin okuyabileceği bir yere konması gerekmez; clamd başka bir makinede de çalışabilir.
 
   ```php
@@ -330,7 +364,8 @@ Yol haritası:
 - [x] İptal ve yeniden deneme
 - [x] Görsel temizleme (meta veri atma, yeniden kodlama)
 - [x] ClamAV entegrasyonu (clamd soketi, EICAR testi, tarayıcı yoksa reddet ya da atla)
-- [ ] HTML ve PDF denetimi
+- [x] HTML temizleme (izin listesi)
+- [ ] PDF denetimi
 - [ ] Composer paketi, belgeler ve örnek uygulama
 - [ ] Sürüm 0.1.0
 
