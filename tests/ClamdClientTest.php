@@ -7,6 +7,7 @@ namespace Aktar\Tests;
 use Aktar\Config;
 use Aktar\Exception\ConfigurationException;
 use Aktar\Exception\RejectedException;
+use Aktar\Log\MemoryLogger;
 use Aktar\Pipeline\Pipeline;
 use Aktar\Pipeline\VirusStage;
 use Aktar\Reasons;
@@ -141,13 +142,14 @@ final class ClamdClientTest extends TestCase
         self::assertSame('tcp://clamav:3310', (new ClamdClient('tcp://clamav:3310'))->address);
     }
 
-    private function hat(string $adres): array
+    private function hat(string|VirusStage $adres): array
     {
         $kok = "$this->dizin/kok";
         @mkdir("$kok/karantina", 0700, true);
         @mkdir("$kok/hedef", 0700, true);
         $config = Config::fromArray(['quarantine_dir' => "$kok/karantina", 'destination_dir' => "$kok/hedef", 'allowed_extensions' => ['txt', 'pdf', 'png']]);
-        return [(new Pipeline($config))->withStage(new VirusStage(new ClamdClient($adres, 1))), "$kok/karantina"];
+        $asama = $adres instanceof VirusStage ? $adres : new VirusStage(new ClamdClient($adres, 1));
+        return [(new Pipeline($config))->withStage($asama), "$kok/karantina"];
     }
 
     private function giris(string $ad, string $icerik): Entry
@@ -187,5 +189,100 @@ final class ClamdClientTest extends TestCase
         self::assertStringContainsString('ClamdException', (string) $r->detail, 'ayrıntı günlük için');
         self::assertStringContainsString("bağlanılamadı", (string) $r->detail);
         self::assertSame('virüs', $r->stage);
+    }
+
+    public function testSkipModeAcceptsUnscannedAndLogsWithoutTellingTheClient(): void
+    {
+        $gunluk = new MemoryLogger();
+        $asama = new VirusStage(new ClamdClient("unix://$this->dizin/yok.sock", 1), VirusStage::SKIP, logger: $gunluk);
+        [$hat] = $this->hat($asama);
+        $rapor = $hat->process([$this->giris('a.txt', 'bir'), $this->giris('b.txt', 'iki')]);
+        foreach ($rapor->results as $r) {
+            self::assertTrue($r->isAccepted(), json_encode($r->toArray()));
+            self::assertArrayNotHasKey('virüs', $r->notes, 'taranmadığı istemciye söylenmez');
+            self::assertStringNotContainsString('tara', json_encode($r->toArray(), JSON_UNESCAPED_UNICODE));
+        }
+        self::assertSame(2, $asama->skipped());
+        $atlanan = array_values(array_filter($gunluk->events, fn ($e) => $e->name === 'scan.skipped'));
+        self::assertCount(2, $atlanan, 'her dosya kimliğiyle günlüğe yazılır');
+        self::assertSame($rapor->results[0]->file->id, $atlanan[0]->fields['id']);
+        self::assertSame('warning', $atlanan[0]->level);
+    }
+
+    public function testCircuitBreakerSkipsReconnectUntilRetryWindowEnds(): void
+    {
+        $sock = "$this->dizin/gec.sock";
+        $kapali = new VirusStage(new ClamdClient("unix://$sock", 1), VirusStage::SKIP, retryAfter: 60);
+        $acilir = new VirusStage(new ClamdClient("unix://$sock", 1), VirusStage::SKIP, retryAfter: 0);
+        [$hat1] = $this->hat($kapali);
+        [$hat2] = $this->hat($acilir);
+        $hat1->process([$this->giris('a.txt', 'merhaba dünya')]);
+        $hat2->process([$this->giris('a.txt', 'merhaba dünya')]);
+
+        // Tarayıcı açıldı: yeniden deneme penceresindeki aşama hâlâ atlar, penceresi bitmiş olan tarar.
+        $p = proc_open([PHP_BINARY, __DIR__ . '/araclar/sahte-clamd.php', $sock, 'dogru'], [['pipe', 'r'], ['pipe', 'w'], ['file', '/dev/null', 'w']], $pipes);
+        $this->sunucular[] = [$p, $sock];
+        self::assertSame("hazır\n", fgets($pipes[1]));
+        $r1 = $hat1->process([$this->giris('e.txt', self::eicar())])->results[0];
+        $r2 = $hat2->process([$this->giris('e.txt', self::eicar())])->results[0];
+        self::assertTrue($r1->isAccepted(), 'pencere içinde bağlanmayı denemez: ' . json_encode($r1->toArray(), JSON_UNESCAPED_UNICODE) . $r1->detail);
+        self::assertSame(2, $kapali->skipped());
+        self::assertSame(RejectedException::MALWARE, $r2->reason, 'pencere bitince yeniden tarar');
+    }
+
+    public function testOnlyConnectionFailuresAreSkippable(): void
+    {
+        foreach (['yavas' => 'timeout', 'bozuk' => 'protocol', 'hata' => 'error'] as $kip => $tur) {
+            $gunluk = new MemoryLogger();
+            [$hat] = $this->hat(new VirusStage(new ClamdClient($this->sahte($kip), 0.5), VirusStage::SKIP, logger: $gunluk));
+            $r = $hat->process([$this->giris('a.txt', 'merhaba dünya')])->results[0];
+            self::assertFalse($r->isAccepted(), "$kip: atlanmaz, yoksa tarayıcıyı yoran dosya taramadan geçer");
+            self::assertSame(RejectedException::SERVER_ERROR, $r->reason);
+            self::assertStringContainsString('ClamdException', (string) $r->detail, $tur);
+            self::assertSame([], array_filter($gunluk->events, fn ($e) => $e->name === 'scan.skipped'));
+        }
+    }
+
+    public function testFilesBeyondTheScanLimitAreRejectedNotSkipped(): void
+    {
+        // Yerel sınır: tarayıcıya hiç gidilmez, tarayıcı yoksa bile server_error değil scan_too_large.
+        [$hat] = $this->hat(new VirusStage(null, VirusStage::SKIP, maxBytes: 1000));
+        $r = $hat->process([$this->giris('b.txt', str_repeat('x', 1001))])->results[0];
+        self::assertSame(RejectedException::SCAN_TOO_LARGE, $r->reason);
+        self::assertStringContainsString('1000 B', (string) $r->message . (string) $r->detail);
+        self::assertSame(413, Reasons::http(RejectedException::SCAN_TOO_LARGE));
+        self::assertTrue(Reasons::describe(RejectedException::SCAN_TOO_LARGE)['fix']);
+
+        // clamd'nin kendi sınırı (StreamMaxLength) daha küçükse onun yanıtı da aynı nedene çevrilir.
+        [$hat] = $this->hat(new VirusStage(new ClamdClient($this->sahte('dogru', 10_000), 2, 4096), VirusStage::SKIP));
+        $r = $hat->process([$this->giris('b.txt', str_repeat('x', 50_000))])->results[0];
+        self::assertSame(RejectedException::SCAN_TOO_LARGE, $r->reason);
+    }
+
+    public function testDetectFindsTheFirstAnsweringSocket(): void
+    {
+        $canli = $this->sahte();
+        $a = VirusStage::detect(VirusStage::REJECT, 2, ["unix://$this->dizin/yok.sock", $canli]);
+        self::assertSame($canli, $a->address());
+
+        $gunluk = new MemoryLogger();
+        $yok = VirusStage::detect(VirusStage::SKIP, 2, ["unix://$this->dizin/yok.sock", 'tcp://127.0.0.1:9'], logger: $gunluk);
+        self::assertNull($yok->address());
+        self::assertSame('scan.unavailable', $gunluk->events[0]->name);
+        [$hat] = $this->hat($yok);
+        self::assertTrue($hat->process([$this->giris('a.txt', 'merhaba dünya')])->results[0]->isAccepted());
+        self::assertSame(1, $yok->skipped());
+
+        [$hat] = $this->hat(VirusStage::detect(VirusStage::REJECT, 2, ["unix://$this->dizin/yok.sock"]));
+        self::assertSame(RejectedException::SERVER_ERROR, $hat->process([$this->giris('a.txt', 'merhaba dünya')])->results[0]->reason, 'öntanımlı: tarayıcı yoksa alınmaz');
+
+        foreach ([fn () => new VirusStage(null, 'belki'), fn () => new VirusStage(null, maxBytes: 0), fn () => new VirusStage(null, retryAfter: -1)] as $kur) {
+            try {
+                $kur();
+                self::fail('geçersiz ayar kabul edildi');
+            } catch (ConfigurationException) {
+                self::addToAssertionCount(1);
+            }
+        }
     }
 }

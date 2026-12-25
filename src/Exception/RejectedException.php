@@ -33,6 +33,7 @@ final class RejectedException extends \RuntimeException implements AktarExceptio
     public const IMAGE_TOO_LARGE = 'image_too_large';
     /** Virüs tarayıcısı (ClamAV) dosyada zararlı yazılım imzası buldu. */
     public const MALWARE = 'malware';
+    public const SCAN_TOO_LARGE = 'scan_too_large';
     /** Kullanıcının elinde olmayan sunucu sorunu (geçici dizin yok, diske yazılamadı…); ayrıntı `detail`'de. */
     public const SERVER_ERROR = 'server_error';
 

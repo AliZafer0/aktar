@@ -40,7 +40,7 @@ sürükle-bırak arayüz → yükleme → karantina → denetim → temizleme �
 ```
 
 - **İmza denetimi:** Dosya türü uzantıya değil içeriğe göre belirlenir (`finfo`). Uzantısıyla çelişen dosya reddedilir; örneğin `.jpg` adlı bir PHP betiği içeri giremez.
-- **Antivirüs:** ClamAV, `clamd` soketi üzerinden çağrılır. Kurulu değilse bu adım atlanır ve kayda yazılır.
+- **Antivirüs:** ClamAV, `clamd` soketi üzerinden çağrılır. Kurulu değilse ya dosya alınmaz ya da (isteğe bağlı) tarama atlanır ve kayda yazılır.
 - **Görseller:** `ImageStage` aşaması JPEG, PNG, GIF, WebP, BMP ve AVIF dosyalarını GD ile çözüp aynı biçimde yeniden kodlar ve karantinadaki içeriğin yerine yazar (`ext-gd` gerekir). Çıktıda yalnız pikseller kalır: EXIF (konum dahil), XMP, IPTC, renk profili, yorumlar, PNG metin ve zaman parçaları ve dosyanın sonuna eklenmiş her şey atılır. Saydamlık ve boyutlar korunur.
 
   ```php
@@ -74,7 +74,24 @@ sürükle-bırak arayüz → yükleme → karantina → denetim → temizleme �
       ->withStage(new ImageStage());
   ```
 
-  Zararlı yazılım bulunan dosya `malware` (422) ile reddedilir; mesajda imzanın adı geçer (clamd'den geldiği için yazdırılabilir kısa bir metne indirgenir). Tarama yapılamazsa dosya alınmaz. `ClamdException::kind` nedenini söyler: `unavailable` (bağlanılamadı), `timeout`, `size_limit` (clamd'nin `StreamMaxLength` sınırı aşıldı), `error`, `protocol`. Hat bunu kullanıcıya `server_error` olarak, ayrıntıyı günlüğe yazar. `ClamdClient::ping()` ve `version()` kurulumu denetlemek için. Yaygın soket yolları `ClamdClient::COMMON_ADDRESSES`'ta. Virüs aşaması görsel temizlemeden önce eklenmeli: yeniden kodlanan görselde bulunacak bir şey kalmaz, kullanıcıya da asıl dosyanın neden alınmadığı söylenebilir.
+  Zararlı yazılım bulunan dosya `malware` (422) ile reddedilir; mesajda imzanın adı geçer (clamd'den geldiği için yazdırılabilir kısa bir metne indirgenir).
+
+  **ClamAV yoksa:** `VirusStage::detect()` yaygın soket yollarını sırayla dener ve PING'e yanıt veren ilkini kullanır. Tarayıcıya ulaşılamazsa ne olacağını ikinci değiştirgen belirler:
+
+  ```php
+  // Öntanımlı: tarayıcı yoksa dosya alınmaz (server_error).
+  $virus = VirusStage::detect();
+  // Tarayıcı yoksa dosyayı taramadan al, günlüğe yaz.
+  $virus = VirusStage::detect(VirusStage::SKIP, logger: $logger);
+  ```
+
+  `SKIP` kipinde taranmayan her dosya günlüğe kimliğiyle `scan.skipped` uyarısı olarak yazılır, sonradan bulunup taratılabilir. Kullanıcıya söylenmez: söylenirse tarayıcının kapalı olduğu dışarıdan anlaşılır. `skipped()` atlanan dosya sayısını verir. Bir kez ulaşılamayınca 30 saniye (`retryAfter`) yeniden bağlanmaya çalışılmaz, çok dosyalı istekte her dosya bağlantı zaman aşımını beklemez.
+
+  Atlama **yalnız bağlanılamadığında** olur. Zaman aşımı, clamd hatası ve bozuk yanıt her kipte `server_error`'dır: tarayıcıyı yoracak bir dosya hazırlayıp taramayı atlatmak mümkün olmasın. Aynı nedenle tarama sınırından (`maxBytes`, öntanımlı 25 MB, clamd'nin `StreamMaxLength` öntanımlısı) büyük dosya taranmadan alınmaz, `scan_too_large` (413) ile reddedilir; clamd'nin kendi sınırı daha küçükse onun yanıtı da aynı nedene çevrilir. Sunucudaki `StreamMaxLength` farklıysa `maxBytes`'ı ona eşitle.
+
+  Gerçek clamd ile EICAR testi: `AKTAR_CLAMD=unix:///var/run/clamav/clamd.ctl vendor/bin/phpunit tests/GercekClamdTest.php`. EICAR zararsız bir test dizesidir; bütün tarayıcılar onu bulur. Test clamd'ye yalnız akış gönderir, ayarına dokunmaz. Zip içindeki EICAR da bulunur. Dizenin dosyanın başında olması gerekir; ortadaki EICAR'ı clamd tanım gereği saymaz. Sahte clamd testleri (`tests/araclar/sahte-clamd.php`) her zaman çalışır.
+
+  Tarama yapılamazsa (REJECT kipinde) dosya alınmaz. `ClamdException::kind` nedenini söyler: `unavailable` (bağlanılamadı), `timeout`, `size_limit` (clamd'nin `StreamMaxLength` sınırı aşıldı), `error`, `protocol`. Hat bunu kullanıcıya `server_error` olarak, ayrıntıyı günlüğe yazar. `ClamdClient::ping()` ve `version()` kurulumu denetlemek için. Yaygın soket yolları `ClamdClient::COMMON_ADDRESSES`'ta. Virüs aşaması görsel temizlemeden önce eklenmeli: yeniden kodlanan görselde bulunacak bir şey kalmaz, kullanıcıya da asıl dosyanın neden alınmadığı söylenebilir.
 - **Yapılandırma:** Bütün ayarlar değişmez bir `Aktar\Config` nesnesinde toplanır. Nesne kurulurken her alan denetlenir; hatalı bir ayar sessizce düzeltilmez, `ConfigurationException` atılır. Böylece kurulum hatası ilk yüklemede değil, uygulama açılırken görünür.
 
   ```php
@@ -312,7 +329,7 @@ Yol haritası:
 - [x] Sürükle-bırak arayüz: çoklu dosya ve ilerleme çubuğu
 - [x] İptal ve yeniden deneme
 - [x] Görsel temizleme (meta veri atma, yeniden kodlama)
-- [ ] ClamAV entegrasyonu
+- [x] ClamAV entegrasyonu (clamd soketi, EICAR testi, tarayıcı yoksa reddet ya da atla)
 - [ ] HTML ve PDF denetimi
 - [ ] Composer paketi, belgeler ve örnek uygulama
 - [ ] Sürüm 0.1.0

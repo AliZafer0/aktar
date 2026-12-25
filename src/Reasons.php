@@ -32,6 +32,7 @@ final class Reasons
         RejectedException::IMAGE_TOO_LARGE => ['http' => 422, 'title' => 'Görsel çok büyük', 'fix' => true, 'batch' => false],
         RejectedException::IMAGE_ANIMATED => ['http' => 415, 'title' => 'Hareketli görsel', 'fix' => true, 'batch' => false],
         RejectedException::MALWARE => ['http' => 422, 'title' => 'Zararlı yazılım', 'fix' => false, 'batch' => false],
+        RejectedException::SCAN_TOO_LARGE => ['http' => 413, 'title' => 'Taranamayacak kadar büyük', 'fix' => true, 'batch' => false],
         RejectedException::SERVER_ERROR => ['http' => 500, 'title' => 'Sunucu hatası', 'fix' => false, 'batch' => false],
     ];
 
