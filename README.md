@@ -56,7 +56,9 @@ sürükle-bırak arayüz → yükleme → karantina → denetim → temizleme �
   ]));
   ```
 
-  Ne atıldığı dosyanın notuna yazılır (`notes['görsel']`: "Görsel yeniden kodlandı; atılanlar: konum (GPS), EXIF …"); dosyanın kimliği, boyutu ve SHA-256 özeti yeni içeriğe göre yenilenir. Çıktı yeniden taranır, meta veri kalırsa dosya alınmaz. Çözülemeyen görsel `image_unreadable` (422), kabul edilmeyen hareketli görsel `image_animated` (415) ile reddedilir; GD hareketli WebP okuyamadığından o her zaman reddedilir. Meta veriyi yalnız görmek için `Aktar\Sanitize\MetaScan::scan($baytlar, $tur)` kullanılabilir.
+  Ne atıldığı dosyanın notuna yazılır (`notes['görsel']`: "Görsel yeniden kodlandı; atılanlar: konum (GPS), EXIF …"); dosyanın kimliği, boyutu ve SHA-256 özeti yeni içeriğe göre yenilenir. Çıktı yeniden taranır, meta veri kalırsa dosya alınmaz. Çözülemeyen görsel `image_unreadable` (422), kabul edilmeyen hareketli görsel `image_animated` (415) ile reddedilir; GD hareketli WebP okuyamadığından o her zaman reddedilir. Meta veriyi yalnız görmek için `Aktar\Sanitize\MetaScan::scan($baytlar, $tur)` kullanılabilir. Tarama görseli çözmez, dosya boyuyla doğrusal sürer ve yalan uzunluk alanlarında `broken` döner; AVIF'te EXIF'in yeri çözülmediği için konum ayrıca işaretlenmez (EXIF'le birlikte atılır).
+
+  **Bozuk girdi:** Kesik, rastgele bozulmuş ya da uzunluk alanları yalan söyleyen görseller ya temiz bir çıktıya dönüşür ya da `image_unreadable` ile reddedilir; testler her biçimde yaklaşık 250 böyle girdi dener. Sistemdeki libpng, CRC ve parça hatalarını PHP'ye değil doğrudan stderr'e yazar (`libpng warning: …`). Bu satırlar php-fpm günlüğünde görülebilir, zararsızdır.
 
   **Yön:** Telefonlar fotoğrafı çoğu zaman yan kaydedip "90° döndürerek göster" diye bir EXIF etiketi (Orientation) ekler. EXIF atılınca bu bilgi de gider; bu yüzden yön (JPEG, PNG `eXIf`, WebP) önce piksellere uygulanır. Dik çekilmiş fotoğraf dik kalır, notta "yön düzeltildi: saat yönünde 90° döndürüldü" yazar. `'orient' => false` bunu kapatır. AVIF'in kendi döndürme kutuları (`irot`, `imir`) okunmaz.
 
@@ -297,7 +299,7 @@ Yol haritası:
 - [x] Kayıt arayüzü ve JSON günlük
 - [x] Sürükle-bırak arayüz: çoklu dosya ve ilerleme çubuğu
 - [x] İptal ve yeniden deneme
-- [ ] Görsel temizleme (meta veri atma, yeniden kodlama)
+- [x] Görsel temizleme (meta veri atma, yeniden kodlama)
 - [ ] ClamAV entegrasyonu
 - [ ] HTML ve PDF denetimi
 - [ ] Composer paketi, belgeler ve örnek uygulama

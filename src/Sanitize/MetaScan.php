@@ -52,6 +52,7 @@ final class MetaScan
             'image/png' => self::png($bytes),
             'image/gif' => self::gif($bytes),
             'image/webp' => self::webp($bytes),
+            'image/avif' => self::avif($bytes),
             default => ['found' => [], 'frames' => 1, 'animated' => false, 'broken' => false],
         };
         // sıra LABELS'taki gibi, her anahtar bir kez
@@ -180,6 +181,7 @@ final class MetaScan
         }
         $i = 8;
         $n = strlen($b);
+        $ended = false;
         while ($i + 12 <= $n) {
             $len = unpack('N', $b, $i)[1];
             $type = substr($b, $i + 4, 4);
@@ -214,13 +216,15 @@ final class MetaScan
             }
             $i += 12 + $len;
             if ($type === 'IEND') {
+                $ended = true;
                 break;
             }
         }
         if (self::hasTrailing($b, $i)) {
             $found[] = self::TRAILING;
         }
-        return ['found' => $found, 'frames' => $frames, 'animated' => $animated, 'broken' => false];
+        // IEND'e varmadan biten dosya kesiktir ya da bir parçanın uzunluğu dosyanın dışını gösteriyordur
+        return ['found' => $found, 'frames' => $frames, 'animated' => $animated, 'broken' => !$ended];
     }
 
     // ---------- GIF ----------
@@ -236,10 +240,12 @@ final class MetaScan
         $n = strlen($b);
         $flags = ord($b[10]);
         $i = 13 + (($flags & 0x80) ? 3 * (2 << ($flags & 7)) : 0);
+        $ended = false;
         while ($i < $n) {
             $c = $b[$i];
             if ($c === "\x3B") {
                 $i++;
+                $ended = true;
                 break;
             }
             if ($c === "\x21") { // uzantı
@@ -292,7 +298,128 @@ final class MetaScan
         if (self::hasTrailing($b, $i)) {
             $found[] = self::TRAILING;
         }
-        return ['found' => $found, 'frames' => max(1, $frames), 'animated' => $frames > 1, 'broken' => false];
+        // sonlandırıcı (;) yoksa dosya kesiktir
+        return ['found' => $found, 'frames' => max(1, $frames), 'animated' => $frames > 1, 'broken' => !$ended];
+    }
+
+    // ---------- AVIF (ISOBMFF) ----------
+
+    /** Bilinen, meta veri taşımayan üst düzey kutular. */
+    private const AVIF_TOP = ['ftyp', 'meta', 'mdat', 'free', 'skip', 'moov', 'moof', 'mfra', 'styp', 'sidx'];
+
+    /**
+     * AVIF bir ISOBMFF kutu ağacıdır. EXIF ve XMP, `meta/iinf` içinde öge olarak tanımlanır
+     * (öge türü `Exif`, ya da `mime` + `application/rdf+xml`); verileri `mdat`'tadır.
+     * Gömülü renk profili `meta/iprp/ipco/colr` kutusunda `prof` / `rICC` türüyle durur.
+     * EXIF verisinin yeri `iloc` ile çözülmediği için GPS ayrıca işaretlenmez; EXIF'le birlikte atılır.
+     *
+     * @return array{found: list<string>, frames: int, animated: bool, broken: bool}
+     */
+    private static function avif(string $b): array
+    {
+        $found = [];
+        $n = strlen($b);
+        $i = 0;
+        $seen = [];
+        while ($i < $n) {
+            $box = self::box($b, $i, $n);
+            if ($box === null) {
+                // Kutu olarak okunamayan kalan: ftyp/meta/mdat görüldüyse sona eklenmiş veri, görülmediyse bozuk dosya
+                if (isset($seen['ftyp'], $seen['meta'], $seen['mdat'])) {
+                    if (self::hasTrailing($b, $i)) {
+                        $found[] = self::TRAILING;
+                    }
+                    return ['found' => $found, 'frames' => 1, 'animated' => false, 'broken' => false];
+                }
+                return ['found' => $found, 'frames' => 1, 'animated' => false, 'broken' => true];
+            }
+            [$type, $start, $end] = $box;
+            if ($i === 0 && $type !== 'ftyp') {
+                return ['found' => [], 'frames' => 1, 'animated' => false, 'broken' => true];
+            }
+            $seen[$type] = true;
+            if ($type === 'meta') {
+                array_push($found, ...self::avifMeta($b, $start + 4, $end)); // FullBox: sürüm + bayraklar
+            } elseif (!in_array($type, self::AVIF_TOP, true)) {
+                $found[] = self::APP_DATA; // uuid ve tanınmayan kutular (XMP bazen uuid içinde gelir)
+            }
+            $i = $end;
+        }
+        return ['found' => $found, 'frames' => 1, 'animated' => false, 'broken' => !isset($seen['ftyp'], $seen['mdat'])];
+    }
+
+    /** @return list<string> */
+    private static function avifMeta(string $b, int $i, int $end): array
+    {
+        $found = [];
+        while ($i < $end) {
+            $box = self::box($b, $i, $end);
+            if ($box === null) {
+                break;
+            }
+            [$type, $start, $stop] = $box;
+            if ($type === 'iinf' && $start + 4 <= $stop) {
+                $v = ord($b[$start]);
+                $j = $start + 4 + ($v === 0 ? 2 : 4); // giriş sayısı
+                while ($j < $stop && ($infe = self::box($b, $j, $stop)) !== null) {
+                    [$t, $s, $e] = $infe;
+                    if ($t === 'infe' && $s + 4 <= $e) {
+                        $iv = ord($b[$s]);
+                        if ($iv >= 2) {
+                            $k = $s + 4 + ($iv === 2 ? 2 : 4) + 2; // item_ID + protection_index
+                            $itemType = substr($b, $k, 4);
+                            if ($itemType === 'Exif') {
+                                $found[] = self::EXIF;
+                            } elseif ($itemType === 'mime') {
+                                $rest = substr($b, $k + 4, $e - $k - 4);
+                                $parts = explode("\x00", $rest);
+                                $mime = strtolower($parts[1] ?? '');
+                                $found[] = str_contains($mime, 'rdf+xml') || str_contains($mime, 'xmp') ? self::XMP : self::APP_DATA;
+                            }
+                        }
+                    }
+                    $j = $e;
+                }
+            } elseif ($type === 'iprp' || $type === 'ipco') {
+                array_push($found, ...self::avifMeta($b, $start, $stop));
+            } elseif ($type === 'colr' && in_array(substr($b, $start, 4), ['prof', 'rICC'], true)) {
+                $found[] = self::ICC;
+            }
+            $i = $stop;
+        }
+        return $found;
+    }
+
+    /**
+     * $i'deki kutunun türü, gövde başı ve sonu; kutu [$i, $limit) içine sığmıyorsa ya da türü yazdırılabilir değilse null.
+     *
+     * @return array{0: string, 1: int, 2: int}|null
+     */
+    private static function box(string $b, int $i, int $limit): ?array
+    {
+        if ($i + 8 > $limit) {
+            return null;
+        }
+        $size = unpack('N', $b, $i)[1];
+        $type = substr($b, $i + 4, 4);
+        if (!preg_match('/^[\x20-\x7E]{4}$/', $type)) {
+            return null;
+        }
+        $head = 8;
+        if ($size === 1) {
+            if ($i + 16 > $limit) {
+                return null;
+            }
+            $big = unpack('J', $b, $i + 8)[1];
+            $size = $big;
+            $head = 16;
+        } elseif ($size === 0) {
+            $size = $limit - $i; // dosya sonuna kadar
+        }
+        if ($size < $head || $size > $limit - $i) {
+            return null;
+        }
+        return [$type, $i + $head, $i + $size];
     }
 
     // ---------- WebP ----------
