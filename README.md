@@ -63,6 +63,18 @@ sürükle-bırak arayüz → yükleme → karantina → denetim → temizleme �
   **Yön:** Telefonlar fotoğrafı çoğu zaman yan kaydedip "90° döndürerek göster" diye bir EXIF etiketi (Orientation) ekler. EXIF atılınca bu bilgi de gider; bu yüzden yön (JPEG, PNG `eXIf`, WebP) önce piksellere uygulanır. Dik çekilmiş fotoğraf dik kalır, notta "yön düzeltildi: saat yönünde 90° döndürüldü" yazar. `'orient' => false` bunu kapatır. AVIF'in kendi döndürme kutuları (`irot`, `imir`) okunmaz.
 
   **Piksel bombası:** Birkaç KB'lık bir PNG, başlığında 50 000 × 50 000 piksel olduğunu söyleyebilir. GD onu açmaya kalkarsa piksel başına 4 bayttan 10 GB bellek ister. En ve boy, görsel çözülmeden önce başlıktan okunur (`getimagesizefromstring`). `max_pixels` ya da `max_side` aşılırsa dosya `image_too_large` (422) ile reddedilir. Ayrıca gereken bellek (döndürme gerekiyorsa iki katı) `memory_limit`ten kalanla karşılaştırılır; sığmayan görsel de aynı nedenle, sunucunun alabileceği en büyük boyut söylenerek reddedilir. 12 MP'lik bir telefon fotoğrafı için `memory_limit` en az 128M, 48 MP için 512M olmalı.
+- **Virüs taraması:** `VirusStage` karantinadaki dosyayı ClamAV'ın artalan sürecine (clamd) soket üzerinden akış olarak taratır (`INSTREAM`). Dosyanın clamd'nin okuyabileceği bir yere konması gerekmez; clamd başka bir makinede de çalışabilir.
+
+  ```php
+  use Aktar\Pipeline\VirusStage;
+  use Aktar\Scan\ClamdClient;
+
+  $hat = (new Pipeline($config))
+      ->withStage(new VirusStage(new ClamdClient('unix:///var/run/clamav/clamd.ctl', timeout: 30)))
+      ->withStage(new ImageStage());
+  ```
+
+  Zararlı yazılım bulunan dosya `malware` (422) ile reddedilir; mesajda imzanın adı geçer (clamd'den geldiği için yazdırılabilir kısa bir metne indirgenir). Tarama yapılamazsa dosya alınmaz. `ClamdException::kind` nedenini söyler: `unavailable` (bağlanılamadı), `timeout`, `size_limit` (clamd'nin `StreamMaxLength` sınırı aşıldı), `error`, `protocol`. Hat bunu kullanıcıya `server_error` olarak, ayrıntıyı günlüğe yazar. `ClamdClient::ping()` ve `version()` kurulumu denetlemek için. Yaygın soket yolları `ClamdClient::COMMON_ADDRESSES`'ta. Virüs aşaması görsel temizlemeden önce eklenmeli: yeniden kodlanan görselde bulunacak bir şey kalmaz, kullanıcıya da asıl dosyanın neden alınmadığı söylenebilir.
 - **Yapılandırma:** Bütün ayarlar değişmez bir `Aktar\Config` nesnesinde toplanır. Nesne kurulurken her alan denetlenir; hatalı bir ayar sessizce düzeltilmez, `ConfigurationException` atılır. Böylece kurulum hatası ilk yüklemede değil, uygulama açılırken görünür.
 
   ```php

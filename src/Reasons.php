@@ -31,6 +31,7 @@ final class Reasons
         RejectedException::IMAGE_UNREADABLE => ['http' => 422, 'title' => 'Görsel açılamadı', 'fix' => true, 'batch' => false],
         RejectedException::IMAGE_TOO_LARGE => ['http' => 422, 'title' => 'Görsel çok büyük', 'fix' => true, 'batch' => false],
         RejectedException::IMAGE_ANIMATED => ['http' => 415, 'title' => 'Hareketli görsel', 'fix' => true, 'batch' => false],
+        RejectedException::MALWARE => ['http' => 422, 'title' => 'Zararlı yazılım', 'fix' => false, 'batch' => false],
         RejectedException::SERVER_ERROR => ['http' => 500, 'title' => 'Sunucu hatası', 'fix' => false, 'batch' => false],
     ];
 
