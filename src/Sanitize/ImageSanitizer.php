@@ -165,6 +165,17 @@ final class ImageSanitizer
         if ($type === 'image/jpeg') {
             $out = MetaScan::stripJpegComments($out);
         }
+        // Piksel verisi, sıkıştırılmış çıktıda PHP kodu oluşacak biçimde hazırlanabilir ("PNG IDAT içinde PHP").
+        // İmza taraması özgün dosyaya yapıldı; yeniden kodlanmış çıktı da taranır.
+        $marker = self::codeMarker($out);
+        if ($marker !== null) {
+            throw new RejectedException(
+                RejectedException::SIGNATURE_EXECUTABLE,
+                'Görselin içinde sunucuda çalışabilecek kod oluşuyor. Güvenlik nedeniyle alınmıyor.',
+                $clientName,
+                "yeniden kodlanan $type çıktısında $marker",
+            );
+        }
         $left = MetaScan::scan($out, $type);
         if ($left['found'] !== [] || $left['broken']) {
             // olmaması gerekir; olursa dosyayı meta veriyle saklamaktansa sunucu hatası say
@@ -220,6 +231,17 @@ final class ImageSanitizer
                 sprintf('%d×%d, gereken ~%d MB, boş %s', $w, $h, intdiv($need, 1024 * 1024), $free === null ? 'sınırsız' : intdiv($free, 1024 * 1024) . ' MB'),
             );
         }
+    }
+
+    /** Baytlarda PHP açılış etiketi ya da phar kökü var mı (büyük/küçük harf duyarsız)? Bulunan dizi ya da null. */
+    public static function codeMarker(string $bytes): ?string
+    {
+        foreach (['<?php', '__halt_compiler'] as $needle) {
+            if (stripos($bytes, $needle) !== false) {
+                return $needle;
+            }
+        }
+        return null;
     }
 
     private static function megapixels(int $px): string

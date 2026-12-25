@@ -48,6 +48,7 @@ Bu dosya [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) düzenini, 
 
 - Çok kimlikli dosyalar: imza denetimi artık her dosyayı (yalnız metinleri değil) baştan sona `<?php` ve `__halt_compiler` için tarar. Gerçek bir GIF/JPEG/PNG/PDF başlığının ardına ya da içine gizlenmiş PHP `signature_executable` ile reddedilir. Metinlerde ayrıca `<?=` aranır. Bilinen sınır: ikili dosyalarda kısa etiket (`<?=`) aranmaz (rastlantısal eşleşme çok sık olur); onu görsellerin yeniden kodlanması kapatacak.
 - Yeniden kodlanan görselde gizli kod, sona eklenmiş arşiv ve konum bilgisi kalmaz; çıktı yeniden taranır, bir şey kalırsa dosya saklanmaz.
+- Yeniden kodlanmış görsel çıktısı da `<?php` ve `__halt_compiler` için taranır: piksel verisi, GD'nin sıkıştırılmış çıktısında kod oluşacak biçimde hazırlanabilir ("PNG IDAT içinde PHP"). Bulunursa dosya `signature_executable` ile reddedilir (`ImageSanitizer::codeMarker`).
 - Çift uzantı denetimi IIS'in noktalı virgül (`kabuk.asp;.jpg`) ve yazıyla `%00` (`kabuk.php%00.jpg`) hilelerini de yakalar. `notlar.php-dersi.txt` gibi yalnız yasak sözcükle başlayan parçalar artık yanlışlıkla reddedilmez.
 
 - PHP'nin `fopen(..., 'x')` çağrısı sarkan bir sembolik bağlantıyı izleyip gösterdiği yere dosya açabiliyor (O_EXCL'e rağmen). Karantina buna güvenmez: açmadan önce yolda hiçbir girdi olmadığına bakar, açtıktan sonra tanıtıcının inode'unu yoldaki normal dosyayla karşılaştırır. Testi: `QuarantineTest::testSembolikBaglantiyaYazmaz`.

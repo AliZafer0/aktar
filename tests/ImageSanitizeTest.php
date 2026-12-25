@@ -201,6 +201,13 @@ final class ImageSanitizeTest extends TestCase
         self::assertTrue(Reasons::describe(RejectedException::IMAGE_UNREADABLE)['fix']);
     }
 
+    public function testReencodedOutputIsScannedForCode(): void
+    {
+        self::assertSame('<?php', ImageSanitizer::codeMarker("\x89PNG...<?PhP system(1);"));
+        self::assertSame('__halt_compiler', ImageSanitizer::codeMarker('xx__HALT_COMPILER();'));
+        self::assertNull(ImageSanitizer::codeMarker(self::gd('imagepng', self::canvas())));
+    }
+
     public function testOptionsAreValidated(): void
     {
         foreach ([['jpeg_quality' => 0], ['png_level' => 10], ['animated' => 'hepsi'], ['kalite' => 80], ['webp_quality' => '90'], ['max_pixels' => 0], ['max_side' => '9'], ['orient' => 1]] as $bad) {
